@@ -185,6 +185,9 @@ func TestRepoLinksJSON(t *testing.T) {
 	if !strings.HasPrefix(l["channel"], "https://t.me/") || !strings.HasPrefix(l["chat"], "https://t.me/") {
 		t.Fatal("в links.json нет ссылок на канал и чат")
 	}
+	if l["bot"] != "" || l["reportChat"] != "" {
+		t.Fatal("в links.json остался ключ бота или номер закрытой группы — их там быть не должно")
+	}
 	if l["relay"] != "" && !reRelayURL.MatchString(l["relay"]) {
 		t.Fatal("адрес посредника неправильного вида:", l["relay"])
 	}
