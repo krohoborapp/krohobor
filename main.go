@@ -130,6 +130,9 @@ func (j *Jobs) Start(title string, fn func(c *JobCtl) (string, error)) *Job {
 			job.Status = "error"
 			job.Result = err.Error()
 			job.Hint = friendly(job.Result + "\n" + strings.Join(job.Log, "\n"))
+			if job.Hint == "" {
+				job.Hint = friendlyOr(job.Result) // нет точной подсказки: общая по-русски (если ошибка не русская)
+			}
 			logf("ошибка задачи «%s»: %s", job.Title, job.Result)
 		} else {
 			logf("готово «%s»: %s", job.Title, res)
@@ -414,7 +417,7 @@ func (s *Server) runLogin(parent context.Context, email, password, code string) 
 	if res.Error != "" && res.Hint != "" {
 		logf("вход не удался: %s", res.Error)
 	} else if res.Error != "" {
-		res.Hint = friendly(res.Error)
+		res.Hint = friendlyOr(res.Error)
 		if code != "" && badLoginRe.MatchString(res.Error) {
 			res.Hint = "Apple не приняла код. Введи код, который пришёл последним, — сразу, пока он не устарел. Если код не приходил вовсе, скорее всего, неверный пароль: вернись и проверь его (глазик покажет, что введено)."
 		}
@@ -696,7 +699,7 @@ func (s *Server) handlePurchases(w http.ResponseWriter, r *http.Request) {
 }
 
 func withHint(e string) string {
-	if h := friendly(e); h != "" {
+	if h := friendlyOr(e); h != "" {
 		return h + "\n\nТехнически: " + e
 	}
 	return e

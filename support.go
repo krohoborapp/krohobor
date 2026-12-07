@@ -224,9 +224,15 @@ type hint struct {
 var badLoginRe = regexp.MustCompile(`(?i)forget your password|incorrect.*password|invalid credentials|bad login`)
 
 var hints = []hint{
+	{regexp.MustCompile(`(?i)ssl connect error|SAP signer|schannel|certificate verify|handshake`), "Не получилось защищённо соединиться с Apple. Это не про пароль. Проверь дату и время на компьютере (включи автоматическую настройку), обнови Windows, временно отключи антивирус и VPN. Если не помогло, включи VPN на весь компьютер или раздай интернет с телефона."},
+	{regexp.MustCompile(`(?i)invalid hostid|pairing dialog response pending|invalid configuration \(-2\)`), "iPhone не доверяет этому компьютеру. Разблокируй телефон и нажми «Доверять» (введи код-пароль). Если окна нет: «Настройки → Основные → Перенос или сброс → Сбросить → Сбросить геонастройки», потом переподключи кабель."},
+	{regexp.MustCompile(`(?i)MismatchedApplicationIdentifierEntitlement`), "На iPhone уже стоит это приложение, подписанное по-другому. Удали его с телефона (зажми значок → «Удалить приложение»; данные могут пропасть, сделай копию) и поставь заново."},
+	{regexp.MustCompile(`(?i)iTunesMetadata\.plist`), "Файл приложения повреждён или не подходит для установки. Скачай приложение заново через программу. Свои IPA-файлы таким способом не всегда ставятся."},
+	{regexp.MustCompile(`(?i)search request failed: 403`), "Поиск не принял такие символы. Введи название без запятых и спецзнаков."},
+	{regexp.MustCompile(`(?i)mux error`), "iPhone по Wi-Fi сейчас недоступен. Подключи его кабелем."},
 	{badLoginRe, "Неверный пароль Apple ID. Проверь его, войдя на icloud.com. Если код 2FA не приходит, причина обычно тоже в пароле."},
 	{regexp.MustCompile(`(?i)account is disabled|locked`), "Apple временно заблокировала аккаунт, обычно после нескольких неверных паролей или кодов. Разблокируй его на iPhone или на iforgot.apple.com."},
-	{regexp.MustCompile(`(?i)license is required|item is temporarily unavailable`), "Apple не отдаёт это приложение на твой Apple ID: его не скачивали с этого аккаунта раньше, а в App Store его уже нет. Если оно было на другом твоём Apple ID, войди в него. Если приложение ещё есть в App Store твоего региона, сначала скачай его на iPhone из магазина."},
+	{regexp.MustCompile(`(?i)license is required|item is temporarily unavailable`), "Apple не отдаёт это приложение этому Apple ID. Частые причины: оно скачивалось на другом твоём аккаунте, или у аккаунта не тот регион (многие приложения есть только в российском или белорусском App Store). Проверь «Мои покупки» и регион Apple ID: нужна Россия или Беларусь. Если регион менялся, выйди из аккаунта в программе и войди заново."},
 	{regexp.MustCompile(`(?i)app not found`), "Приложения больше нет в App Store, и на этом Apple ID его не скачивали. Проверь вкладку «Мои покупки» или войди в другой аккаунт, где оно было."},
 	{regexp.MustCompile(`(?i)could not be found\. try again later|unable to be used in the itunes store`), "Apple не видит аккаунт в магазине. Скачай на iPhone любое бесплатное приложение из App Store с этим Apple ID и попробуй снова."},
 	{regexp.MustCompile(`(?i)not logged in|empty songlist|token.*expired|session`), "Сессия Apple ID устарела. Выйди из аккаунта (нажми на имя в шапке) и войди заново."},
@@ -238,6 +244,19 @@ var hints = []hint{
 	{regexp.MustCompile(`(?i)MinimumOSVersion|DeviceOSVersionTooLow|requires a newer version of iOS`), "Эта версия приложения не подходит для твоей iOS. Скачай более старую версию через кнопку «Версии»."},
 	{regexp.MustCompile(`(?i)sinf`), "В файле нет подписи Apple. Скачай приложение заново через программу."},
 }
+
+// friendlyOr — подсказка на русском всегда: если точной нет, даём общую. Ошибка, уже написанная по-русски, подсказки не требует.
+func friendlyOr(raw string) string {
+	if h := friendly(raw); h != "" {
+		return h
+	}
+	if reCyrillic.MatchString(raw) {
+		return ""
+	}
+	return "Что-то пошло не так. Нажми «Не помогло — отправить отчёт автору», и я посмотрю, в чём дело."
+}
+
+var reCyrillic = regexp.MustCompile(`[а-яА-ЯёЁ]`)
 
 // friendly добавляет к технической ошибке подсказку на русском.
 func friendly(raw string) string {
