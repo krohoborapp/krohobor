@@ -105,6 +105,22 @@ func TestReplyStoreSurvivesRestart(t *testing.T) {
 	}
 }
 
+func TestRecentKeepsReadReplies(t *testing.T) {
+	st := &replyStore{}
+	st.add([]authorReply{{No: "1", ID: 1, Text: "a"}, {No: "1", ID: 2, Text: "b"}})
+	st.markRead()
+	st.add([]authorReply{{No: "1", ID: 3, Text: "c"}})
+	if len(st.unread()) != 1 || st.unread()[0].ID != 3 {
+		t.Fatal("непрочитанным должен остаться только новый ответ")
+	}
+	if r := st.recent(2); len(r) != 2 || r[0].ID != 2 || r[1].ID != 3 {
+		t.Fatal("recent вернул не последние:", r)
+	}
+	if len(st.recent(20)) != 3 {
+		t.Fatal("прочитанные ответы потерялись")
+	}
+}
+
 func TestOldReportsForgotten(t *testing.T) {
 	st := &replyStore{Sent: []sentReport{{No: "1", Secret: "a", At: time.Now().Add(-70 * 24 * time.Hour)}, {No: "2", Secret: "b", At: time.Now()}}}
 	if w := st.waiting(); len(w) != 1 || w[0].No != "2" {

@@ -170,6 +170,17 @@ func (st *replyStore) unread() []authorReply {
 	return out
 }
 
+// recent — последние n ответов (старые первыми): чтобы прочитанный ответ можно было открыть снова.
+func (st *replyStore) recent(n int) []authorReply {
+	st.mu.Lock()
+	defer st.mu.Unlock()
+	r := st.Replies
+	if len(r) > n {
+		r = r[len(r)-n:]
+	}
+	return append([]authorReply(nil), r...)
+}
+
 func (st *replyStore) markRead() {
 	st.mu.Lock()
 	defer st.mu.Unlock()

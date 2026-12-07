@@ -1447,7 +1447,7 @@ func main() {
 			writeJSON(w, map[string]interface{}{"ok": true, "no": no, "chat": ChatURL})
 		},
 		"/api/author-replies": func(w http.ResponseWriter, r *http.Request) {
-			writeJSON(w, map[string]interface{}{"unread": reports.unread()})
+			writeJSON(w, map[string]interface{}{"unread": reports.unread(), "all": reports.recent(20)})
 		},
 		"/api/author-replies-read": func(w http.ResponseWriter, r *http.Request) {
 			reports.markRead()
