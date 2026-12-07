@@ -202,7 +202,9 @@ func (t *Tools) LoginCode(ctx context.Context, l *loginSession, code string) Log
 func (t *Tools) loginOutcome(email, out string, withCode bool) LoginResult {
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
-	if acc := t.AuthInfo(ctx); acc.LoggedIn && strings.EqualFold(acc.Email, email) {
+	// Вход по алиасу (l***@icloud.com): Apple возвращает основную почту аккаунта, она не совпадает с введённой.
+	// Тогда верим самому ipatool: в его ответе о входе есть success=true.
+	if acc := t.AuthInfo(ctx); acc.LoggedIn && (strings.EqualFold(acc.Email, email) || reLoginSuccess.MatchString(out)) {
 		_ = os.MkdirAll(ipatoolHome(), 0o700)
 		_ = os.WriteFile(filepath.Join(ipatoolHome(), "login"), nil, 0o600)
 		_, _, _ = t.Run(ctx, "", t.Ipatool, "kbsync", "--refresh")
@@ -214,6 +216,8 @@ func (t *Tools) loginOutcome(email, out string, withCode bool) LoginResult {
 	}
 	return LoginResult{Error: msg}
 }
+
+var reLoginSuccess = regexp.MustCompile(`(?m)\bINF\b.*\bsuccess=true\b`)
 
 var reErrLine = regexp.MustCompile(`(?i)^(error|err\b)|bad login|failed|rejected|unrecognized`)
 

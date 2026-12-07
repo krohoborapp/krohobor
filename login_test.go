@@ -14,3 +14,14 @@ func TestAppleFailure(t *testing.T) {
 		t.Fatal(ft, cm)
 	}
 }
+
+func TestLoginSuccessLineRecognized(t *testing.T) {
+	// вход по алиасу: ipatool вернул основной адрес аккаунта и success=true
+	out := "23:24:04 INF email=l***@gmail.com name=Имя storefront=AM success=true"
+	if !reLoginSuccess.MatchString(out) {
+		t.Fatal("строка об успешном входе не распознана")
+	}
+	if reLoginSuccess.MatchString("ERROR: bad login") {
+		t.Fatal("ошибка не должна считаться успешным входом")
+	}
+}
