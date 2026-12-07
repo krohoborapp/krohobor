@@ -2,6 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import worker from './worker.js';
+import { gzipSync } from 'node:zlib';
 
 function kv() {
   const m = new Map();
@@ -83,4 +84,24 @@ test('/setup подключает вебхук только по ключу', as
   assert.equal(ok.status, 200);
   const sent = JSON.parse(sentToTg[0].init.body);
   assert.equal(sent.url, 'https://w.dev/hook'); assert.equal(sent.secret_token, env.HOOK_SECRET);
+});
+
+test('сжатый отчёт распаковывается и уходит в Telegram обычным текстом', async () => {
+  const env = mkEnv(); sentToTg = [];
+  const f = new FormData();
+  f.append('secret', secret); f.append('gz', '1');
+  f.append('file', new File([gzipSync(Buffer.from('сжатый журнал'))], 'r.txt.gz'));
+  const r = await (await worker.fetch(new Request('https://w.dev/report', { method: 'POST', body: f, headers: { 'cf-connecting-ip': '9.9.9.9' } }), env)).json();
+  assert.equal(r.ok, true);
+  assert.equal(await sentToTg[0].init.body.get('document').text(), 'сжатый журнал');
+});
+
+test('«бомба» и битый архив отклоняются', async () => {
+  const env = mkEnv();
+  for (const [data, ip] of [[gzipSync(Buffer.alloc(5 * 1024 * 1024)), '8.8.8.1'], [Buffer.from('не архив'), '8.8.8.2']]) {
+    const f = new FormData();
+    f.append('secret', secret); f.append('gz', '1'); f.append('file', new File([data], 'r.gz'));
+    const res = await worker.fetch(new Request('https://w.dev/report', { method: 'POST', body: f, headers: { 'cf-connecting-ip': ip } }), env);
+    assert.equal(res.status, 400);
+  }
 });

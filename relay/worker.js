@@ -29,6 +29,22 @@ function same(a, b) { // сравнение без подсказок по вр�
   return r === 0;
 }
 
+// распаковка с потолком размера (защита от «бомбы»)
+async function gunzip(bytes, max) {
+  const reader = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip')).getReader();
+  const parts = []; let total = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    total += value.length;
+    if (total > max) throw new Error('too big');
+    parts.push(value);
+  }
+  const out = new Uint8Array(total); let o = 0;
+  for (const p of parts) { out.set(p, o); o += p.length; }
+  return out;
+}
+
 const validSecret = s => typeof s === 'string' && /^[0-9a-f]{32,128}$/.test(s);
 const validNo = s => typeof s === 'string' && /^\d{5,8}$/.test(s);
 
@@ -44,6 +60,10 @@ async function handleReport(request, env) {
   const file = form.get('file');
   if (!validSecret(secret) || !file || typeof file === 'string') return json({ ok: false, error: 'Отчёт неполный' }, 400);
   if (file.size > MAX_FILE) return json({ ok: false, error: 'Отчёт слишком большой' }, 413);
+  let bytes = new Uint8Array(await file.arrayBuffer());
+  if (form.get('gz') === '1') { // программа сжимает отчёт, чтобы он проходил даже через «16 КБ»
+    try { bytes = await gunzip(bytes, MAX_FILE); } catch { return json({ ok: false, error: 'Не смог распаковать отчёт' }, 400); }
+  }
   const version = String(form.get('version') || '').slice(0, 20);
   const osName = String(form.get('os') || '').slice(0, 30);
 
@@ -58,7 +78,7 @@ async function handleReport(request, env) {
   const out = new FormData();
   out.append('chat_id', env.REPORT_CHAT);
   out.append('caption', `Отчёт №${no}\nДима Крохобор ${version} · ${osName}`);
-  out.append('document', new File([await file.arrayBuffer()], `report-${no}.txt`, { type: 'text/plain' }));
+  out.append('document', new File([bytes], `report-${no}.txt`, { type: 'text/plain' }));
   let tg;
   try {
     const r = await fetch(`https://api.telegram.org/bot${env.BOT_TOKEN}/sendDocument`, { method: 'POST', body: out });

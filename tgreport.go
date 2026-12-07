@@ -8,6 +8,7 @@ package main
 
 import (
 	"bytes"
+	"compress/gzip"
 	"context"
 	"crypto/rand"
 	"encoding/hex"
@@ -214,14 +215,20 @@ func sendReport(ctx context.Context, path string) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	data = shrinkReport(data)
+	var gz bytes.Buffer
+	zw := gzip.NewWriter(&gz)
+	_, _ = zw.Write(data)
+	_ = zw.Close()
 	secret := newReportSecret()
 	var body bytes.Buffer
 	mw := multipart.NewWriter(&body)
 	_ = mw.WriteField("secret", secret)
 	_ = mw.WriteField("version", AppVersion)
 	_ = mw.WriteField("os", osName())
-	fw, _ := mw.CreateFormFile("file", "report.txt")
-	_, _ = fw.Write(data)
+	_ = mw.WriteField("gz", "1")
+	fw, _ := mw.CreateFormFile("file", "report.txt.gz")
+	_, _ = fw.Write(gz.Bytes())
 	_ = mw.Close()
 
 	ctx, cancel := context.WithTimeout(ctx, 40*time.Second)
@@ -252,6 +259,18 @@ func sendReport(ctx context.Context, path string) (string, error) {
 	reports.addSent(r.No, secret)
 	logf("отчёт №%s отправлен автору", r.No)
 	return r.No, nil
+}
+
+// shrinkReport оставляет начало (версия, проверка системы) и конец журнала: так отчёт после сжатия
+// остаётся маленьким и проходит даже там, где провайдеры режут соединение после 16 КБ.
+func shrinkReport(b []byte) []byte {
+	const head, tail = 20000, 100000
+	if len(b) <= head+tail {
+		return b
+	}
+	out := append([]byte(nil), b[:head]...)
+	out = append(out, []byte("\n\n… середина журнала вырезана, чтобы отчёт был маленьким; полный журнал остался у человека …\n\n")...)
+	return append(out, b[len(b)-tail:]...)
 }
 
 // pollReplies спрашивает у посредника, нет ли ответов автора на наши отчёты.

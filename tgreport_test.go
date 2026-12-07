@@ -1,6 +1,8 @@
 package main
 
 import (
+	"bytes"
+	"compress/gzip"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -23,7 +25,12 @@ func fakeRelay(t *testing.T, replies string) (*httptest.Server, *string) {
 			}
 			gotSecret = r.FormValue("secret")
 			f, _, _ := r.FormFile("file")
-			b, _ := io.ReadAll(f)
+			zr, err := gzip.NewReader(f)
+			if err != nil || r.FormValue("gz") != "1" {
+				t.Errorf("отчёт не сжат: %v", err)
+				return
+			}
+			b, _ := io.ReadAll(zr)
 			if string(b) != "журнал отчёта" || r.FormValue("version") != AppVersion {
 				t.Errorf("в запросе не то: %q %q", b, r.FormValue("version"))
 			}
@@ -164,5 +171,27 @@ func TestRepoLinksJSON(t *testing.T) {
 	}
 	if l["relay"] != "" && !reRelayURL.MatchString(l["relay"]) {
 		t.Fatal("адрес посредника неправильного вида:", l["relay"])
+	}
+}
+
+func TestShrinkReport(t *testing.T) {
+	small := []byte("коротко")
+	if string(shrinkReport(small)) != "коротко" {
+		t.Fatal("короткий отчёт изменился")
+	}
+	var big bytes.Buffer
+	for i := 0; i < 20000; i++ {
+		big.WriteString("строка журнала номер 12345 INF ok\n")
+	}
+	out := shrinkReport(big.Bytes())
+	if len(out) > 121000 || !strings.HasPrefix(string(out), "строка") || !strings.HasSuffix(string(out), "ok\n") || !strings.Contains(string(out), "середина журнала вырезана") {
+		t.Fatal("обрезка сработала неверно", len(out))
+	}
+	var gz bytes.Buffer
+	zw := gzip.NewWriter(&gz)
+	zw.Write(out)
+	zw.Close()
+	if gz.Len() > 16000 {
+		t.Fatalf("после сжатия %d байт — не влезает в 16 КБ", gz.Len())
 	}
 }
