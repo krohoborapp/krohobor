@@ -216,8 +216,9 @@ for goos, arch_dir, exe in [("windows", "windows_amd64", SLUG + ".exe"), ("linux
     d = os.path.join(OUT, f"{SLUG}-{VER}-{goos}")
     os.makedirs(d)
     go_build(goos, "amd64", os.path.join(d, exe))
-    if goos == "windows":  # «мост»: старые версии и ярлыки запускают файл со старым русским именем — он откроет DimaKrohobor.exe
-        shutil.copy(os.path.join(d, exe), os.path.join(d, NAME + ".exe"))
+    # Раньше здесь лежал второй .exe со старым русским именем («мост» для старых ярлыков). С 1.4.42 его в архиве нет:
+    # новички видели два одинаковых файла и не понимали, какой запускать. Программа по-прежнему прячет старый файл,
+    # если он остался от прошлых версий (hide_windows.go).
     copy_main(d, [arch_dir])
     copy_files(os.path.join(d, "Files"))
     licenses(d)
