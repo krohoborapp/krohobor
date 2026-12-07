@@ -1,7 +1,8 @@
 {
-  "_note": "Ссылки, которые программа показывает в кнопках «Мой Telegram» и «Написать в чат», и бот для отчётов (bot — ключ из @BotFather, reportChat — номер закрытой группы). Адреса меняй только на t.me — программа подхватит их при следующем запуске.",
+  "_note": "Ссылки, которые программа показывает в кнопках «Мой Telegram» и «Написать в чат», и адрес посредника для отчётов (relay). Адреса меняй только на t.me и https — программа подхватит их при следующем запуске. Поля bot и reportChat нужны только старым версиям и будут удалены.",
   "channel": "https://t.me/krohobortv",
   "chat": "https://t.me/+DpS_lfSl1Mo3NjU6",
   "bot": "9254010952:AAEmM2H5t2vvGBY3PFbrlo5ioFgerfm0tLU",
-  "reportChat": "-5421304930"
+  "reportChat": "-5421304930",
+  "relay": "https://dima-krohobor.krohobor.workers.dev"
 }
