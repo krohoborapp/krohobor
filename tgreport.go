@@ -257,7 +257,7 @@ func sendReport(ctx context.Context, path string) (string, error) {
 		return "", fmt.Errorf("сервер отчётов не принял отчёт (%d)", code)
 	}
 	reports.addSent(r.No, secret)
-	logf("отчёт №%s отправлен автору", r.No)
+	logf("отчёт №%s отправлен Диме", r.No)
 	return r.No, nil
 }
 
@@ -325,7 +325,7 @@ func pollReplies(ctx context.Context) int {
 	}
 	n := reports.add(in)
 	if n > 0 {
-		logf("получен ответ автора на отчёт (%d)", n)
+		logf("получен ответ Димы на отчёт (%d)", n)
 	}
 	return n
 }

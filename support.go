@@ -253,7 +253,7 @@ func friendlyOr(raw string) string {
 	if reCyrillic.MatchString(raw) {
 		return ""
 	}
-	return "Что-то пошло не так. Нажми «Не помогло — отправить отчёт автору», и я посмотрю, в чём дело."
+	return "Что-то пошло не так. Нажми «Не помогло — отправить отчёт Диме», и я посмотрю, в чём дело."
 }
 
 var reCyrillic = regexp.MustCompile(`[а-яА-ЯёЁ]`)
