@@ -689,6 +689,7 @@ body.tourall.flying .tlabel{opacity:0!important;transition:none}
 <div class="veil" id="accModal"><div class="sheet"><h3 id="accTitle">Аккаунт</h3><p class="lede" id="accInfo"></p><div class="acts2"><button class="btn ghost" onclick="closeModal('accModal')">Закрыть</button><button class="btn" onclick="doLogout()">Выйти из Apple ID</button></div></div></div>
 <div class="veil" id="instModal"><div class="sheet"><h3>Куда установить?</h3><p class="lede" id="instFile"></p><div id="instList"></div><div class="acts2"><button class="btn ghost" onclick="closeModal('instModal')">Закрыть</button></div></div></div>
 <div class="veil" id="helpModal"><div class="sheet wide" id="helpBody"></div></div>
+<div class="veil" id="replyModal"><div class="sheet"><h3>Ответ автора</h3><p class="lede" style="font-size:12.5px">Ты отправлял отчёт — автор ответил на него.</p><div id="replyBody"></div><div class="acts2"><button class="btn ghost" onclick="window.open(S.chat||S.channel,'_blank','noopener')">Открыть чат</button><button class="btn" onclick="readReplies()">Понятно</button></div></div></div>
 <div class="veil" id="reportModal"><div class="sheet wide">
   <h3>Сообщить о проблеме</h3><p class="lede" id="reportLede">Программа собрала короткий отчёт. Пароля в нём нет, почта скрыта. Скопируй его и отправь в чат — там помогут.</p>
   <textarea class="report" id="reportText" readonly></textarea><p class="lede" id="reportFile" style="font-size:12.5px;margin-top:8px"></p>
@@ -2099,7 +2100,7 @@ async function openReport() {
   try {
     const r = await api('/api/report', {method:'POST'}); $('reportText').value = r.summary; S.chat = r.chat || S.chat;
     if (r.canSend) {
-      $('reportLede').textContent = 'Программа собрала отчёт: версия, проверка системы и журнал. Пароля и кодов в нём нет, почта скрыта. Нажми «Отправить автору» — отчёт получит номер, напиши его в чате.';
+      $('reportLede').textContent = 'Программа собрала отчёт: версия, проверка системы и журнал. Пароля и кодов в нём нет, почта скрыта. Нажми «Отправить автору» — ответ автора придёт прямо сюда, в программу.';
       $('reportFile').textContent = 'Полный журнал тоже сохранён на компьютере: ' + r.file;
       $('reportSendBtn').hidden = false; $('reportSendBtn').disabled = false; $('reportCopyBtn').className = 'btn ghost';
     } else $('reportFile').textContent = 'Полный журнал сохранён: ' + r.file + '. Пришли его, если в чате попросят подробности.';
@@ -2112,7 +2113,7 @@ async function sendReportToAuthor() {
     const r = await api('/api/report-send', {method:'POST'});
     if (r.ok) {
       try { await navigator.clipboard.writeText('Отчёт №' + r.no); } catch (e) {}
-      $('reportSent').innerHTML = '<div class="note ok">✓ Отчёт отправлен. Его номер — <b>№' + esc(r.no) + '</b> (скопирован). Напиши этот номер в чате — и расскажи, что не получилось.<button type="button" class="btn sm" onclick="window.open(S.chat||S.channel,\'_blank\',\'noopener\')">Открыть чат</button></div>';
+      $('reportSent').innerHTML = '<div class="note ok">✓ Отчёт отправлен. Его номер — <b>№' + esc(r.no) + '</b> (скопирован). Автор ответит прямо в программе: окно «Ответ автора» появится само, пока программа открыта. Если пишешь в чат — назови этот номер.<button type="button" class="btn sm" onclick="window.open(S.chat||S.channel,\'_blank\',\'noopener\')">Открыть чат</button></div>';
       b.hidden = true; return;
     }
     $('reportSent').innerHTML = '<div class="note err">' + esc(r.error || 'Не получилось отправить') + '. Нажми «Скопировать и открыть чат» и отправь отчёт туда вручную.</div>';
@@ -2120,6 +2121,21 @@ async function sendReportToAuthor() {
   } catch (err) { $('reportSent').innerHTML = '<div class="note err">' + esc(err.message) + '</div>'; }
   b.disabled = false; b.textContent = 'Отправить автору';
 }
+let replyShown = false;
+async function checkReplies() {
+  if (replyShown || document.hidden || document.body.classList.contains('booting')) return;
+  try {
+    const r = await api('/api/author-replies');
+    if (!r.unread || !r.unread.length) return;
+    $('replyBody').innerHTML = r.unread.map(x => '<div class="note ok" style="white-space:pre-wrap;margin-bottom:8px"><b>Отчёт №' + esc(x.no) + '</b>\n' + esc(x.text) + '</div>').join('');
+    replyShown = true; openModal('replyModal');
+  } catch (e) {}
+}
+async function readReplies() {
+  closeModal('replyModal'); replyShown = false;
+  await api('/api/author-replies-read', {method:'POST'}).catch(() => {});
+}
+setInterval(checkReplies, 15000); setTimeout(checkReplies, 4000);
 async function sendReport() {
   try { await navigator.clipboard.writeText($('reportText').value); } catch (e) { $('reportText').select(); document.execCommand('copy'); }
   window.open(S.chat || S.channel, '_blank', 'noopener');

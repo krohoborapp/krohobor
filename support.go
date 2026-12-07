@@ -29,11 +29,11 @@ var (
 
 // applyLinks принимает только ссылки на t.me, чтобы файл в репозитории не мог увести людей куда-то ещё.
 func applyLinks(data []byte) {
-	var l struct{ Channel, Chat, Bot, ReportChat string }
+	var l struct{ Channel, Chat, Relay string }
 	if json.Unmarshal(data, &l) != nil {
 		return
 	}
-	setReportBot(l.Bot, l.ReportChat)
+	setReportRelay(l.Relay)
 	if strings.HasPrefix(l.Channel, "https://t.me/") {
 		ChannelURL = l.Channel
 	}

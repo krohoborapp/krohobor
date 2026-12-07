@@ -1325,6 +1325,8 @@ func main() {
 		defer cancel()
 		applyLinks(fetchCached(ctx, LinksURL, filepath.Join(s.cfgDir, "links.json"), ""))
 	}()
+	reports = loadReplyStore(filepath.Join(s.cfgDir, "reports.json"))
+	go watchReplies(context.Background())
 
 	mux := http.NewServeMux()
 	static, _ := fs.Sub(webFS, "web")
@@ -1443,6 +1445,13 @@ func main() {
 				return
 			}
 			writeJSON(w, map[string]interface{}{"ok": true, "no": no, "chat": ChatURL})
+		},
+		"/api/author-replies": func(w http.ResponseWriter, r *http.Request) {
+			writeJSON(w, map[string]interface{}{"unread": reports.unread()})
+		},
+		"/api/author-replies-read": func(w http.ResponseWriter, r *http.Request) {
+			reports.markRead()
+			writeJSON(w, map[string]bool{"ok": true})
 		},
 		"/api/show-file": func(w http.ResponseWriter, r *http.Request) {
 			openPath(logDir)

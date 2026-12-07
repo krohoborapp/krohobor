@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/json"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -11,80 +12,157 @@ import (
 	"time"
 )
 
-const testToken = "1234567890:AAH_test-token-0123456789abcdefghijk"
-
-func TestSendReport(t *testing.T) {
-	var gotPath, gotBody string
+// Притворяется посредником: принимает отчёт и отдаёт заготовленные ответы.
+func fakeRelay(t *testing.T, replies string) (*httptest.Server, *string) {
+	var gotSecret string
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		gotPath = r.URL.Path
-		b, _ := io.ReadAll(r.Body)
-		gotBody = string(b)
-		w.Write([]byte(`{"ok":true}`))
+		switch r.URL.Path {
+		case "/report":
+			if err := r.ParseMultipartForm(1 << 20); err != nil {
+				t.Error(err)
+			}
+			gotSecret = r.FormValue("secret")
+			f, _, _ := r.FormFile("file")
+			b, _ := io.ReadAll(f)
+			if string(b) != "журнал отчёта" || r.FormValue("version") != AppVersion {
+				t.Errorf("в запросе не то: %q %q", b, r.FormValue("version"))
+			}
+			w.Write([]byte(`{"ok":true,"no":"48213"}`))
+		case "/replies":
+			b, _ := io.ReadAll(r.Body)
+			if !strings.Contains(string(b), gotSecret) || !strings.Contains(string(b), `"no":"48213"`) {
+				t.Errorf("опрос без номера или ключа: %s", b)
+			}
+			w.Write([]byte(replies))
+		default:
+			http.NotFound(w, r)
+		}
 	}))
-	defer srv.Close()
-	old := tgAPIBase
-	tgAPIBase = srv.URL
-	defer func() { tgAPIBase, ReportBot, ReportChat = old, "", "" }()
+	return srv, &gotSecret
+}
+
+func withRelay(t *testing.T, url string) {
+	old, oldStore := ReportRelay, reports
+	ReportRelay = url
+	reports = &replyStore{}
 	reportLast = time.Time{}
-	setReportBot(testToken, "-5421304930")
-	if !reportCanSend() {
-		t.Fatal("ключ не принят")
-	}
+	t.Cleanup(func() { ReportRelay, reports = old, oldStore })
+}
+
+func TestSendReportAndGetReply(t *testing.T) {
+	srv, secret := fakeRelay(t, `{"ok":true,"replies":[{"no":"48213","id":900,"text":"Выйди и войди заново","ts":1}]}`)
+	defer srv.Close()
+	withRelay(t, srv.URL)
 	f := filepath.Join(t.TempDir(), "r.txt")
 	os.WriteFile(f, []byte("журнал отчёта"), 0o644)
 	no, err := sendReport(t.Context(), f)
-	if err != nil || len(no) != 5 {
+	if err != nil || no != "48213" {
 		t.Fatal(no, err)
 	}
-	if gotPath != "/bot"+testToken+"/sendDocument" {
-		t.Fatal(gotPath)
-	}
-	for _, want := range []string{"-5421304930", "Отчёт №" + no, "журнал отчёта", "report-" + no + ".txt"} {
-		if !strings.Contains(gotBody, want) {
-			t.Errorf("в запросе нет %q", want)
-		}
+	if len(*secret) < 32 {
+		t.Fatal("ключ отчёта слишком короткий")
 	}
 	if _, err := sendReport(t.Context(), f); err == nil {
 		t.Fatal("второй отчёт подряд должен быть отложен")
 	}
+	if n := pollReplies(t.Context()); n != 1 {
+		t.Fatal("ответ не получен", n)
+	}
+	u := reports.unread()
+	if len(u) != 1 || u[0].No != "48213" || u[0].Text != "Выйди и войди заново" {
+		t.Fatal(u)
+	}
+	if w := reports.waiting(); w[0].Last != 900 {
+		t.Fatal("не запомнили, до какого ответа дочитали:", w[0].Last)
+	}
+	if n := pollReplies(t.Context()); n != 0 {
+		t.Fatal("тот же ответ показан дважды")
+	}
+	reports.markRead()
+	if len(reports.unread()) != 0 {
+		t.Fatal("после «прочитано» ответ остался")
+	}
 }
 
-func TestSendReportErrorHidesToken(t *testing.T) {
-	defer func() { ReportBot, ReportChat = "", "" }()
-	old := tgAPIBase
-	tgAPIBase = "http://127.0.0.1:1" // никто не слушает
-	defer func() { tgAPIBase = old }()
-	reportLast = time.Time{}
-	setReportBot(testToken, "-5421304930")
+func TestReplyStoreSurvivesRestart(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "reports.json")
+	st := loadReplyStore(p)
+	st.addSent("11111", "aa")
+	st.add([]authorReply{{No: "11111", ID: 5, Text: "привет"}})
+	st2 := loadReplyStore(p)
+	if len(st2.waiting()) != 1 || len(st2.unread()) != 1 {
+		t.Fatal("после перезапуска потеряли отчёт или ответ")
+	}
+	if fi, _ := os.Stat(p); fi.Mode().Perm()&0o077 != 0 && os.PathSeparator == '/' {
+		t.Error("файл с ключами отчётов открыт для всех")
+	}
+}
+
+func TestOldReportsForgotten(t *testing.T) {
+	st := &replyStore{Sent: []sentReport{{No: "1", Secret: "a", At: time.Now().Add(-70 * 24 * time.Hour)}, {No: "2", Secret: "b", At: time.Now()}}}
+	if w := st.waiting(); len(w) != 1 || w[0].No != "2" {
+		t.Fatal(w)
+	}
+}
+
+func TestSendReportRelayDown(t *testing.T) {
+	withRelay(t, "http://127.0.0.1:1")
 	f := filepath.Join(t.TempDir(), "r.txt")
 	os.WriteFile(f, []byte("x"), 0o644)
 	_, err := sendReport(t.Context(), f)
-	if err == nil || strings.Contains(err.Error(), "AAH_test") {
+	if err == nil || !reCyrillic.MatchString(err.Error()) {
+		t.Fatal("ошибка должна быть по-русски:", err)
+	}
+	if len(reports.waiting()) != 0 {
+		t.Fatal("неотправленный отчёт записан как отправленный")
+	}
+}
+
+func TestRelayRefusal(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(429)
+		json.NewEncoder(w).Encode(map[string]interface{}{"ok": false, "error": "Слишком много отчётов подряд. Попробуй через час."})
+	}))
+	defer srv.Close()
+	withRelay(t, srv.URL)
+	f := filepath.Join(t.TempDir(), "r.txt")
+	os.WriteFile(f, []byte("x"), 0o644)
+	_, err := sendReport(t.Context(), f)
+	if err == nil || !strings.Contains(err.Error(), "Попробуй через час") {
 		t.Fatal(err)
 	}
-	if m := mask("url /bot" + testToken + "/x"); strings.Contains(m, "AAH_test") {
-		t.Fatal("ключ не вырезается из журнала:", m)
+}
+
+func TestSetReportRelayRejectsJunk(t *testing.T) {
+	old := ReportRelay
+	defer func() { ReportRelay = old }()
+	ReportRelay = ""
+	for _, bad := range []string{"http://x.dev", "https://x.dev/path?a=b", "javascript:alert(1)", "https://", "не адрес"} {
+		setReportRelay(bad)
+		if ReportRelay != "" {
+			t.Fatalf("принят %q", bad)
+		}
+	}
+	setReportRelay("https://dima-krohobor.example.workers.dev/")
+	if ReportRelay != "https://dima-krohobor.example.workers.dev" {
+		t.Fatal(ReportRelay)
 	}
 }
 
-func TestSetReportBotRejectsJunk(t *testing.T) {
-	defer func() { ReportBot, ReportChat = "", "" }()
-	setReportBot("не ключ", "-5421304930")
-	setReportBot(testToken, "abc")
-	if reportCanSend() {
-		t.Fatal("мусор принят")
-	}
-}
-
-// links.json из репозитория должен читаться и давать рабочую настройку бота.
+// links.json из репозитория должен читаться; адрес посредника, если задан, должен быть правильного вида.
 func TestRepoLinksJSON(t *testing.T) {
-	defer func() { ReportBot, ReportChat = "", "" }()
 	data, err := os.ReadFile("links.json")
 	if err != nil {
 		t.Fatal(err)
 	}
-	applyLinks(data)
-	if !reportCanSend() {
-		t.Fatal("в links.json не найден правильный ключ бота или номер группы")
+	var l map[string]string
+	if err := json.Unmarshal(data, &l); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.HasPrefix(l["channel"], "https://t.me/") || !strings.HasPrefix(l["chat"], "https://t.me/") {
+		t.Fatal("в links.json нет ссылок на канал и чат")
+	}
+	if l["relay"] != "" && !reRelayURL.MatchString(l["relay"]) {
+		t.Fatal("адрес посредника неправильного вида:", l["relay"])
 	}
 }
