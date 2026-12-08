@@ -182,6 +182,7 @@ type Settings struct {
 	SeenInit    bool     `json:"seenInit"`
 	LibraryDir  string   `json:"libraryDir,omitempty"` // своя папка для библиотеки IPA ("" — обычная)
 	SeenIDs     []string `json:"seenIds,omitempty"`    // приложения каталога, которые человек уже видел
+	NetMode     string   `json:"netMode,omitempty"`    // поиск телефонов: cable | auto (по умолчанию) | both
 }
 
 type settingsStore struct {

@@ -1201,6 +1201,7 @@ function pollDevices() {
 }
 async function pollDevices1() {
   try { S.devices = (await api('/api/devices')).devices || []; } catch (e) { S.devices = []; }
+  { const pu = localStorage.getItem('pickUdid'); const i = S.devices.findIndex(x => x.udid === pu); if (i > 0) S.devices.unshift(S.devices.splice(i, 1)[0]); } // выбранный телефон — первый
   const d = S.devices[0], st = !d ? 'none' : d.trusted ? 'ok' : 'trust';
   if (lastDevState !== null && st !== lastDevState) {
     if (st === 'trust') toast('iPhone найден', 'Нажми «Доверять» на экране телефона', {icon:ICON_PHONE, color:'var(--y)'});
@@ -1554,13 +1555,21 @@ function renderLibrary() {
 
 /* ================= iPhone и проверка ================= */
 function renderDevice() { renderDevList(); if (S.checksHTML) { $('checksRes').innerHTML = S.checksHTML; $('sysInfo').hidden = !S.sysInfo; $('sysInfo').textContent = S.sysInfo || ''; } }
+function pickDevice(u) { try { localStorage.setItem('pickUdid', u); } catch (e) {} pollDevices(); }
+function setNetMode(v) { saveSetting({netMode: v}).then(() => pollDevices()); }
+function netModeHTML() {
+  const m = (S.settings && S.settings.netMode) || 'auto';
+  return `<div class="note" style="margin:10px 0"><b>Как искать iPhone</b><br><select onchange="setNetMode(this.value)" style="margin-top:6px;max-width:100%">`
+    + [['cable', 'Только по кабелю'], ['auto', 'По кабелю, а Wi‑Fi — если кабеля нет'], ['both', 'И по кабелю, и по Wi‑Fi']].map(([v, t]) => `<option value="${v}"${v === m ? ' selected' : ''}>${t}</option>`).join('')
+    + `</select><br><span style="opacity:.75">Если рядом айфоны родных в той же сети, «только по кабелю» не даст программе за них цепляться.</span></div>`;
+}
 function renderDevList() {
   if (S.tour) { $('devList').innerHTML = TOUR_DEV; return; }
   $('devList').innerHTML = (!driverOK() ? `<div class="note"><b>Нет драйвера Apple</b> — без него Windows не видит iPhone. <button class="btn sm" style="margin-left:8px" onclick="installDriver()">Установить драйвер Apple</button></div>` : '')
     + (S.devices.map(d => `<div class="row" style="cursor:default"><div class="icon" style="background:${d.trusted ? 'var(--ok)' : 'var(--y)'}"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="${d.trusted ? '#fff' : '#232323'}" stroke-width="2" stroke-linecap="round"><rect x="6.5" y="2.5" width="11" height="19" rx="3"/><path d="M10.5 5h3"/>${d.network ? '<path d="M3 9.5a6 6 0 0 1 0 5M21 9.5a6 6 0 0 0 0 5"/>' : '<path d="M12 21.5v1.5"/>'}</svg></div>
       <div class="nm"><b>${esc(d.name)}</b><span>${d.trusted ? `iOS ${esc(d.ios)} · ${d.network ? 'по Wi‑Fi' : d.wifi ? 'по кабелю, Wi‑Fi включён' : 'по кабелю'}${d.free ? ' · свободно ' + fmtSize(d.free) + ' из ' + fmtSize(d.total) : ''}` : 'Разблокируй iPhone и нажми «Доверять» на его экране'}</span></div>
-      ${d.trusted ? '<span class="tag live">Готов к установке</span>' : '<span class="tag gone">Нужно «Доверять»</span>'}</div>${!d.trusted ? `<div class="note" style="margin:4px 0 8px"><b>Что сделать:</b> 1) разблокируй iPhone и держи экран включённым; 2) нажми «Доверять» и введи код-пароль телефона. <b>Окна «Доверять» нет?</b> Поменяй USB-порт и кабель (лучше родной), затем на iPhone: «Настройки → Основные → Перенос или сброс → Сбросить → Сбросить геопозицию и конфиденциальность» и подключи заново. <a href="#" onclick="openHelp('trust');return false">Подробнее</a></div>` : ''}${d.trusted && !d.network && !d.wifi && S.os !== 'linux' ? `<div class="note blue" style="margin:4px 0 8px"><b>Хочешь без кабеля?</b> Включи один раз синхронизацию по Wi‑Fi — и ставь приложения по воздуху. <a href="#" onclick="openHelp('wifi');return false">Как включить</a></div>` : ''}`).join('')
-    || `<div class="note blue"><b>iPhone не видно.</b> Подключи кабелем и разблокируй экран. Проверь кабель (нужен тот, что передаёт данные, а не только зарядку) и другой USB-порт без переходников. <a href="#" onclick="openHelp('trust');return false">Не появляется «Доверять»?</a></div>`);
+      ${d.trusted ? (S.devices.length > 1 ? (d === S.devices[0] ? '<span class="tag live">Работаю с этим</span>' : `<button class="btn ghost sm" onclick="pickDevice('${d.udid}')">Работать с этим</button>`) : '<span class="tag live">Готов к установке</span>') : '<span class="tag gone">Нужно «Доверять»</span>'}</div>${!d.trusted ? `<div class="note" style="margin:4px 0 8px"><b>Что сделать:</b> 1) разблокируй iPhone и держи экран включённым; 2) нажми «Доверять» и введи код-пароль телефона. <b>Окна «Доверять» нет?</b> Поменяй USB-порт и кабель (лучше родной), затем на iPhone: «Настройки → Основные → Перенос или сброс → Сбросить → Сбросить геопозицию и конфиденциальность» и подключи заново. <a href="#" onclick="openHelp('trust');return false">Подробнее</a></div>` : ''}${d.trusted && !d.network && !d.wifi && S.os !== 'linux' ? `<div class="note blue" style="margin:4px 0 8px"><b>Хочешь без кабеля?</b> Включи один раз синхронизацию по Wi‑Fi — и ставь приложения по воздуху. <a href="#" onclick="openHelp('wifi');return false">Как включить</a></div>` : ''}`).join('')
+    || `<div class="note blue"><b>iPhone не видно.</b> Подключи кабелем и разблокируй экран. Проверь кабель (нужен тот, что передаёт данные, а не только зарядку) и другой USB-порт без переходников. <a href="#" onclick="openHelp('trust');return false">Не появляется «Доверять»?</a></div>`) + netModeHTML();
 }
 async function loadChecks() {
   if (S.tour) return;

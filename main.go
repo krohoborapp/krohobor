@@ -1290,6 +1290,9 @@ func main() {
 	}
 	tools, err := LoadTools(s.base)
 	s.tools = tools
+	if tools != nil {
+		tools.NetMode = s.settings.Get().NetMode
+	}
 	if err != nil {
 		s.toolErr = err.Error()
 		logf("утилиты: %v", err)
@@ -1396,7 +1399,16 @@ func main() {
 				if v, ok := req["wizardVer"].(float64); ok {
 					st.WizardVer = int(v)
 				}
+				if v, ok := req["netMode"].(string); ok && (v == "cable" || v == "auto" || v == "both") {
+					st.NetMode = v
+				}
 			})
+			if s.tools != nil {
+				s.tools.NetMode = st.NetMode
+			}
+			anyDevCache.Lock()
+			anyDevCache.at = time.Time{}
+			anyDevCache.Unlock()
 			writeJSON(w, st)
 		},
 		"/api/checks": func(w http.ResponseWriter, r *http.Request) {

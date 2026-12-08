@@ -42,6 +42,18 @@ type Tools struct {
 	IdeviceID        string
 	IdeviceInfo      string
 	IdeviceInstaller string
+	NetMode          string // cable — только кабель; auto — Wi‑Fi только если нет кабеля; both — всё
+}
+
+// wifiAllowed — можно ли искать телефоны по Wi‑Fi, если по кабелю уже что-то найдено.
+func (t *Tools) wifiAllowed(cableFound bool) bool {
+	switch t.NetMode {
+	case "cable":
+		return false
+	case "both":
+		return true
+	}
+	return !cableFound
 }
 
 func archSubFolder() string {
@@ -586,6 +598,9 @@ func (t *Tools) Devices(ctx context.Context) ([]Device, error) {
 	var devs []Device
 	seen := map[string]bool{}
 	for _, network := range []bool{false, true} {
+		if network && !t.wifiAllowed(len(devs) > 0) {
+			break
+		}
 		flag := "-l"
 		if network {
 			flag = "-n"
@@ -652,6 +667,9 @@ func (t *Tools) AnyDevice(ctx context.Context) bool {
 	}
 	found := false
 	for _, flag := range []string{"-l", "-n"} {
+		if flag == "-n" && t.NetMode == "cable" {
+			break
+		}
 		cctx, cancel := context.WithTimeout(ctx, 6*time.Second)
 		out, _ := t.command(cctx, "", t.IdeviceID, flag).Output()
 		cancel()
