@@ -691,6 +691,7 @@ body.tourall.flying .tlabel{opacity:0!important;transition:none}
 <div class="veil" id="accModal"><div class="sheet"><h3 id="accTitle">Аккаунт</h3><p class="lede" id="accInfo"></p><div class="acts2"><button class="btn ghost" onclick="closeModal('accModal')">Закрыть</button><button class="btn" onclick="doLogout()">Выйти из Apple ID</button></div></div></div>
 <div class="veil" id="instModal"><div class="sheet"><h3>Куда установить?</h3><p class="lede" id="instFile"></p><div id="instList"></div><div class="acts2"><button class="btn ghost" onclick="closeModal('instModal')">Закрыть</button></div></div></div>
 <div class="veil" id="helpModal"><div class="sheet wide" id="helpBody"></div></div>
+<div class="veil" id="regModal"><div class="sheet wide"><h3 id="regT">В каких странах доступно</h3><p class="lede" id="regS"></p><div id="regBody"></div><div class="acts2"><button class="btn ghost" id="regSite">Открыть на сайте</button><button class="btn" onclick="closeModal('regModal')">Закрыть</button></div></div></div>
 <div class="veil" id="replyModal"><div class="sheet"><h3>Ответ от Димы</h3><p class="lede" style="font-size:12.5px">Ты отправлял отчёт — Дима ответил на него.</p><div id="replyBody"></div><div class="acts2"><button class="btn ghost" onclick="window.open(S.chat||S.channel,'_blank','noopener')">Открыть чат</button><button class="btn" onclick="readReplies()">Понятно</button></div></div></div>
 <div class="veil" id="reportModal"><div class="sheet wide">
   <h3>Сообщить о проблеме</h3><p class="lede" id="reportLede">Программа собрала короткий отчёт. Пароля в нём нет, почта скрыта. Скопируй его и отправь в чат — там помогут.</p>
@@ -1644,6 +1645,7 @@ function renderDetail(scrollTop) {
     if (inf.known && inf.inStore) side += `<button class="btn ghost sm" style="align-self:center" title="Бесплатное приложение запишется в историю покупок твоего Apple ID, но ничего не скачается. Потом его можно будет скачать в любой момент, даже если оно пропадёт из App Store" onclick="addToAppleId(${js(d.id)}, ${js(d.brand)})">Добавить в мой Apple ID</button>`;
     if (libF && dev) side += `<button class="btn ghost sm" style="align-self:center" onclick="installFile(${js(libF.file)}, ${js(d.brand)}, ${js(libF.minOS || '')}, ${js(d.id)})">Поставить версию ${esc(libF.version || 'из библиотеки')}</button>`;
   }
+  side += `<button class="btn ghost sm" style="align-self:center" title="Проверю сразу все 175 магазинов App Store" onclick="openRegions(${js(d.id)}, ${js(d.name)})">В каких странах доступно</button>`;
   side += `${inf.known && inf.inStore ? `<a class="btn ghost wide" href="https://apps.apple.com/ru/app/id${esc(d.id)}" target="_blank" rel="noopener">Открыть в App Store</a>` : ''}
     ${!dev ? '<div style="color:var(--muted);font-size:12.5px;text-align:center">Подключи iPhone кабелем, чтобы ставить сразу</div>' : ''}</div>`;
   const keep = !scrollTop && $('detail').querySelector('.scroll') ? $('detail').querySelector('.scroll').scrollTop : 0;
@@ -2140,6 +2142,45 @@ async function checkReplies() {
     const fresh = unread.filter(x => !replySeen.has(x.no + ':' + x.id));
     if (fresh.length && !document.hidden && !$('replyModal').classList.contains('show')) { fresh.forEach(x => replySeen.add(x.no + ':' + x.id)); openReplies(); }
   } catch (e) {}
+}
+/* ================= В каких странах доступно приложение ================= */
+const REG_PAGE = 'https://krohoborapp.github.io/app-regions/';
+const REG_CODES = ["ae", "af", "ag", "ai", "al", "am", "ao", "ar", "at", "au", "az", "ba", "bb", "be", "bf", "bg", "bh", "bj", "bm", "bn", "bo", "br", "bs", "bt", "bw", "by", "bz", "ca", "cd", "cg", "ch", "ci", "cl", "cm", "cn", "co", "cr", "cv", "cy", "cz", "de", "dk", "dm", "do", "dz", "ec", "ee", "eg", "es", "fi", "fj", "fm", "fr", "ga", "gb", "gd", "ge", "gh", "gm", "gr", "gt", "gw", "gy", "hk", "hn", "hr", "hu", "id", "ie", "il", "in", "iq", "is", "it", "jm", "jo", "jp", "ke", "kg", "kh", "kn", "kr", "kw", "ky", "kz", "la", "lb", "lc", "lk", "lr", "lt", "lu", "lv", "ly", "ma", "md", "me", "mg", "mk", "ml", "mm", "mn", "mo", "mr", "ms", "mt", "mu", "mv", "mw", "mx", "my", "mz", "na", "ne", "ng", "ni", "nl", "no", "np", "nr", "nz", "om", "pa", "pe", "pg", "ph", "pk", "pl", "pt", "pw", "py", "qa", "ro", "rs", "ru", "rw", "sa", "sb", "sc", "se", "sg", "si", "sk", "sl", "sn", "sr", "st", "sv", "sz", "tc", "td", "th", "tj", "tm", "tn", "to", "tr", "tt", "tw", "tz", "ua", "ug", "us", "uy", "uz", "vc", "ve", "vg", "vn", "vu", "xk", "ye", "za", "zm", "zw"];
+const REG_TOP = ['ru','by','kz','ua','us','gb','de','tr','pl','cn'];
+const REG_SHORT = {us:'США', gb:'Великобритания', cn:'Китай', ae:'ОАЭ', kr:'Южная Корея', hk:'Гонконг'};
+let regRun = 0, regJsonp = false;
+function regName(c) { if (REG_SHORT[c]) return REG_SHORT[c]; try { return new Intl.DisplayNames(['ru'], {type:'region'}).of(c.toUpperCase()); } catch (e) { return c.toUpperCase(); } }
+function regFlag(c) { return String.fromCodePoint(...[...c.toUpperCase()].map(x => 127397 + x.charCodeAt(0))); }
+function regJsonpGet(u) { return new Promise((res, rej) => { const n = 'rg' + Math.random().toString(36).slice(2), sc = document.createElement('script');
+  const done = () => { clearTimeout(t); delete window[n]; sc.remove(); }, t = setTimeout(() => { done(); rej(new Error('timeout')); }, 8000);
+  window[n] = d => { done(); res(d); }; sc.onerror = () => { done(); rej(new Error('jsonp')); }; sc.src = u + '&callback=' + n; document.head.appendChild(sc); }); }
+async function regGet(id, c) {
+  const u = 'https://itunes.apple.com/lookup?id=' + id + '&country=' + c + '&rand=' + Date.now() + Math.random().toString(36).slice(2, 5);
+  if (!regJsonp) { try { const r = await fetch(u); if (r.ok) return await r.json(); } catch (e) {} }
+  const d = await regJsonpGet(u); regJsonp = true; return d;
+}
+function regPrice(a) { return typeof a.price === 'number' ? (a.price === 0 ? 'Бесплатно' : a.price + ' ' + (a.currency || '')) : ''; }
+async function openRegions(id, name) {
+  const my = ++regRun, list = REG_CODES.map(c => ({c, n:regName(c), r:null, p:''}));
+  const ti = x => REG_TOP.indexOf(x.c) < 0 ? 99 : REG_TOP.indexOf(x.c), rank = x => x.r === true ? 0 : x.r === null ? 1 : 2;
+  $('regT').textContent = name || 'Приложение';
+  $('regSite').onclick = () => window.open(REG_PAGE + '?id=' + encodeURIComponent(id), '_blank', 'noopener');
+  let done = 0, bad = 0;
+  const draw = () => {
+    const ok = list.filter(x => x.r === true).length;
+    $('regS').textContent = done < list.length ? 'Проверено ' + done + ' из ' + list.length + ', найдено: ' + ok : 'Доступно в ' + ok + ' из ' + list.length + ' стран' + (bad ? ' (в ' + bad + ' Apple не ответил)' : '');
+    const row = x => '<div style="display:flex;align-items:center;gap:10px;padding:8px 12px;border-radius:12px;margin-bottom:4px;' + (x.r === true ? 'background:rgba(251,189,3,.12)' : x.r === false ? 'color:var(--muted)' : 'opacity:.4') + '"><span style="font-size:20px">' + regFlag(x.c) + '</span><span style="flex:1;min-width:0;overflow-wrap:break-word;' + (x.r === true ? 'font-weight:700;color:var(--y)' : '') + '">' + esc(x.n) + '</span>' + (x.r === true ? '<span style="color:var(--muted);font-size:12.5px;white-space:nowrap">' + esc(x.p) + '</span><span style="width:22px;height:22px;border-radius:50%;background:var(--ok);color:#fff;display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:700;flex:none">✓</span>' : x.r === false ? '<span style="width:22px;height:22px;border-radius:50%;background:var(--card2);color:var(--faint);display:flex;align-items:center;justify-content:center;font-size:12px;flex:none">✕</span>' : '') + '</div>';
+    const key = ['ru', 'by'].map(c => { const x = list.find(z => z.c === c); return x.r === null ? '' : (x.r ? 'есть' : 'нет') + ' в ' + (c === 'ru' ? 'России' : 'Беларуси'); }).filter(Boolean).join(' · ');
+    $('regBody').innerHTML = (key ? '<div style="color:var(--y);font-size:13.5px;margin-bottom:8px">' + key + '</div>' : '') +
+      '<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,260px),1fr));column-gap:14px">' + list.slice().sort((a, b) => rank(a) - rank(b) || ti(a) - ti(b) || a.n.localeCompare(b.n, 'ru')).map(row).join('') + '</div>';
+  };
+  draw(); openModal('regModal');
+  const q = list.slice(); let i = 0;
+  await Promise.all(Array.from({length:40}, async () => { while (i < q.length && my === regRun) { const x = q[i++];
+    for (let t = 0; t < 2; t++) { try { const d = await regGet(id, x.c); if (my !== regRun) return; x.r = d.resultCount > 0; if (x.r) x.p = regPrice(d.results[0]); break; } catch (e) { await new Promise(r => setTimeout(r, 400)); } }
+    if (x.r === null) { x.r = false; bad++; }
+    if (my === regRun) { done++; draw(); } } }));
+  if (my === regRun && bad > list.length / 2) $('regS').textContent = 'Не получилось связаться с Apple. Проверь интернет и попробуй ещё раз.';
 }
 function openReplies() {
   const card = x => '<div class="note' + (x.read ? '' : ' ok') + '" style="white-space:pre-wrap;margin-bottom:8px"><b>Отчёт №' + esc(x.no) + '</b>\n' + esc(x.text) + '</div>';
