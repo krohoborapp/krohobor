@@ -577,7 +577,7 @@ type Device struct {
 	IOS     string `json:"ios"`
 	Network bool   `json:"network"`
 	WiFi    bool   `json:"wifi,omitempty"` // подключён кабелем, но виден и по Wi‑Fi (синхронизация включена)
-	Trusted bool   `json:"trusted"` // false — iPhone виден, но не нажато «Доверять»
+	Trusted bool   `json:"trusted"`        // false — iPhone виден, но не нажато «Доверять»
 	Free    int64  `json:"free,omitempty"`
 	Total   int64  `json:"total,omitempty"`
 }
