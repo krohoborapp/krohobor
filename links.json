@@ -1,6 +1,0 @@
-{
-  "_note": "Ссылки, которые программа показывает в кнопках «Мой Telegram» и «Написать в чат», и адрес посредника для отчётов (relay). Адреса меняй только на t.me и https — программа подхватит их при следующем запуске. Ключа бота здесь нет и быть не должно.",
-  "channel": "https://t.me/krohobortv",
-  "chat": "https://t.me/+DpS_lfSl1Mo3NjU6",
-  "relay": "https://dima-krohobor.krohobor.workers.dev"
-}
