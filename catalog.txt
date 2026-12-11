@@ -540,6 +540,7 @@ Invitro: 1538601072
 AmoCRM: 1128315486
 Avanpost Authenticator: 6758136708
 GigaChat (G8AI): 6751318954
+GigaChat (GatherDesk): 6816893254 | гигачат, gigachat, giga chat, сбер, sber, нейросеть, нейронка, ии, gatherdesk, гатердеск | 2026-12-11
 HeadHunter: 502838820
 YPlaces: 6448745076
 Атол (QR-Bonus): 1437192340
