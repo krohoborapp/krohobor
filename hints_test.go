@@ -45,3 +45,14 @@ func TestWithHintNoEnglishLeak(t *testing.T) {
 		}
 	}
 }
+
+func TestRegionHints(t *testing.T) {
+	for raw, want := range map[string]string{
+		"Purchase error: Sign-In Required": "«Выйти»",
+		"Error: license is required":       "регион",
+	} {
+		if h := friendlyOr(raw); !containsStr(h, want) {
+			t.Errorf("%q: %q не содержит %q", raw, h, want)
+		}
+	}
+}
