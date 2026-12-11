@@ -699,8 +699,10 @@ func (s *Server) handlePurchases(w http.ResponseWriter, r *http.Request) {
 }
 
 func withHint(e string) string {
+	// Человеку — только понятный текст по-русски. Сырая ошибка остаётся в журнале и уйдёт Диме с отчётом.
+	logf("ошибка Apple: %s", mask(e))
 	if h := friendlyOr(e); h != "" {
-		return h + "\n\nТехнически: " + e
+		return h
 	}
 	return e
 }

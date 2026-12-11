@@ -36,3 +36,12 @@ func containsStr(s, sub string) bool {
 	}
 	return false
 }
+
+func TestWithHintNoEnglishLeak(t *testing.T) {
+	for _, raw := range []string{"Purchase error: purchase not available", "some weird failure xyz"} {
+		got := withHint(raw)
+		if containsStr(got, "Технически") || containsStr(got, raw) {
+			t.Errorf("%q: в тексте для человека остался английский: %q", raw, got)
+		}
+	}
+}

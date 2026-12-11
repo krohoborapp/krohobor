@@ -739,7 +739,7 @@ async function api(path, opts={}) {
   catch (e) { throw new Error('Программа не отвечает — похоже, она закрылась. Запусти «Дима Крохобор» снова.'); }
   let data = {}; try { data = await r.json(); } catch(e) {}
   if (r.status === 401) throw new Error('Программа была перезапущена. Закрой эту вкладку и запусти программу ещё раз.');
-  if (!r.ok) throw new Error(data.error || ('Ошибка ' + r.status));
+  if (!r.ok) { const m = data.error || ''; throw new Error(/[а-яё]/i.test(m) ? m : 'Что-то пошло не так. Нажми «Не помогло — отправить отчёт Диме», и я посмотрю, в чём дело.'); }
   return data;
 }
 const saveSetting = obj => { Object.assign(S.settings, obj); return api('/api/settings', {json:obj}).catch(()=>{}); };
@@ -1079,7 +1079,7 @@ async function doLogin(e, p) {
     if (r.ok) { $(p + 'Pass').value = ''; await loadStatus(); S.purchases = null; loadSavedPurchases(); if (p === 'm') { closeModal('loginModal'); renderAll(); } else wizNext(); toast('Вход выполнен', S.account && hideMail(S.account.email), {icon:ICON_OK, color:'var(--ok)'}); return; }
     if (r.needCode) { $(p + 'Cred').hidden = true; $(p + 'CodeF').hidden = false; $(p + 'Code').focus(); $(p + 'Msg').innerHTML = '<div class="note">Apple просит код с твоих устройств — введи его, чтобы закончить вход.<br><span style="opacity:.8">Код не пришёл за минуту? Скорее всего, пароль неверный: Apple просит код даже при ошибке в пароле. <a class="lnk" href="#" onclick="event.preventDefault();loginBack(\'' + p + '\')">Проверить пароль</a></span></div>'; btn.textContent = 'Подтвердить'; btn.disabled = false; return; }
     if (r.error === 'cancelled') { $(p + 'Msg').innerHTML = '<div class="note">Вход отменён. Можно нажать «Войти» ещё раз.</div>'; if (!$(p + 'CodeF').hidden) { $(p + 'Code').value = ''; $(p + 'CodeF').hidden = true; $(p + 'Cred').hidden = false; } btn.disabled = false; btn.textContent = 'Войти'; return; }
-    $(p + 'Msg').innerHTML = '<div class="note err">' + esc(r.hint || r.error) + (r.hint && r.error && r.hint !== r.error ? '<div class="tech" style="margin-top:6px">Технически: ' + esc(r.error) + '</div>' : '') + '<div style="margin-top:8px"><button type="button" class="btn ghost sm" onclick="openReport()">Не помогло — отправить отчёт Диме</button></div></div>';
+    $(p + 'Msg').innerHTML = '<div class="note err">' + esc(r.hint || r.error) + '<div style="margin-top:8px"><button type="button" class="btn ghost sm" onclick="openReport()">Не помогло — отправить отчёт Диме</button></div></div>';
     // не вышло на шаге с кодом — начинаем вход заново: старый код уже не действует
     if (!$(p + 'CodeF').hidden) { $(p + 'Code').value = ''; $(p + 'CodeF').hidden = true; $(p + 'Cred').hidden = false; btn.disabled = false; btn.textContent = 'Войти заново'; return; }
   } catch (err) { if (tok !== loginTok) return; $(p + 'Msg').innerHTML = '<div class="note err">' + esc(err.message) + '</div>'; }
@@ -1880,7 +1880,7 @@ function jobCard(j) {
   const last = running || queued ? (j.detail || (j.log||[]).slice(-1)[0] || 'Запускаю…') : failed && j.hint ? j.hint : j.result;
   return `<div class="job ${j.status}"><div class="t"><span class="st">${j.status === 'done' ? '✓' : failed ? '!' : ''}</span><b title="${esc(j.title)}">${esc(j.title.replace(/^Загрузка: /, ''))}</b>${running && !indet ? `<span class="pct">${Math.floor(j.progress)}%</span>` : ''}${!running && !queued ? `<button class="x" onclick="S.hidden.add(${j.id});renderQueue()" aria-label="Скрыть">×</button>` : ''}</div>
     ${running || queued ? `<div class="bar ${indet ? 'indet' : ''}"><i style="width:${indet ? 30 : Math.max(2, j.progress)}%"></i></div>` : ''}
-    <div class="l">${esc(last)}</div>${(running || queued) && j.kind === 'download' && j.phase !== 'install' ? `<button class="btn ghost sm" style="margin-top:8px" onclick="event.stopPropagation();cancelJob(${j.id}, this)">Отменить</button>` : ''}${running && /по Wi‑Fi/.test(j.detail || '') ? '<div class="tech" style="font-family:inherit">По Wi‑Fi 200 МБ идут 2–4 минуты — это нормально. По кабелю в разы быстрее.</div>' : ''}${failed && j.hint ? `<div class="tech">Ответ Apple: ${esc(j.result)}</div><button class="btn ghost sm" style="margin-top:8px" onclick="openReport()">Сообщить о проблеме</button>` : ''}</div>`;
+    <div class="l">${esc(last)}</div>${(running || queued) && j.kind === 'download' && j.phase !== 'install' ? `<button class="btn ghost sm" style="margin-top:8px" onclick="event.stopPropagation();cancelJob(${j.id}, this)">Отменить</button>` : ''}${running && /по Wi‑Fi/.test(j.detail || '') ? '<div class="tech" style="font-family:inherit">По Wi‑Fi 200 МБ идут 2–4 минуты — это нормально. По кабелю в разы быстрее.</div>' : ''}${failed && j.hint ? `<button class="btn ghost sm" style="margin-top:8px" onclick="openReport()">Сообщить о проблеме</button>` : ''}</div>`;
 }
 function batchCards() {
   const tags = [...new Set(S.jobs.filter(j => j.batch && j.batch.startsWith('batch-')).map(j => j.batch))];
@@ -1935,7 +1935,7 @@ function histRow(g) {
     file ? `<button class="qb" title="Показать в папке" onclick="event.stopPropagation();reveal(${js(file)})">${SVG_FOLDER}</button>` : '',
     err && j.appId ? `<button class="qb" title="Повторить" onclick="event.stopPropagation();retryJob(${j.id})">Повторить</button>` : '',
     `<button class="qb" title="Убрать из истории" onclick="event.stopPropagation();removeHist(this, ${js(g.ids)})">${SVG_X}</button>`].join('');
-  const more = err ? `<div class="more" hidden>${esc(j.hint || j.result || '')}${j.hint && j.result ? `<div class="tech">Ответ Apple: ${esc(j.result)}</div>` : ''}<div style="display:flex;gap:6px;margin-top:8px">${j.appId ? `<button class="btn sm" onclick="retryJob(${j.id})">Повторить</button>` : ''}<button class="btn ghost sm" onclick="openReport()">Сообщить о проблеме</button></div></div>` : '';
+  const more = err ? `<div class="more" hidden>${esc(j.hint || j.result || '')}<div style="display:flex;gap:6px;margin-top:8px">${j.appId ? `<button class="btn sm" onclick="retryJob(${j.id})">Повторить</button>` : ''}<button class="btn ghost sm" onclick="openReport()">Сообщить о проблеме</button></div></div>` : '';
   return `<div class="hrow" data-ids="${esc(g.ids.join(','))}"><div class="hm" onclick="histClick(this, ${js(j.appId || '')}, ${js(jobName(j))}, ${err})">${icon.replace('</div>', badge + '</div>')}<div class="tx2"><b>${esc(histTitle(j))}</b><span>${fmtTime(j.finished || j.started)}${g.ids.length > 1 ? ' · ' + g.ids.length + ' раза' : ''}${err ? ' · нажми, чтобы узнать почему' : ''}</span></div><div class="qa">${qa}</div></div>${more}</div>`;
 }
 function histClick(el, appId, name, err) {
