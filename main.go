@@ -36,17 +36,18 @@ var webFS embed.FS
 var changelogMD string
 
 type Server struct {
-	pageURL   string // адрес страницы с токеном — для повторного открытия окна
-	base      string
-	files     string
-	apps      string
-	tools     *Tools
-	toolErr   string
-	token     string
-	authMu    sync.RWMutex  // вход/выход — эксклюзивно, остальные команды ipatool — параллельно
-	loginSess *loginSession // вход, который ждёт код подтверждения
-	loginBG   loginBG       // текущий вход, идущий в фоне
-	jobs      *Jobs
+	pageURL     string // адрес страницы с токеном — для повторного открытия окна
+	base        string
+	files       string
+	apps        string
+	tools       *Tools
+	toolErr     string
+	token       string
+	authMu      sync.RWMutex  // вход/выход — эксклюзивно, остальные команды ipatool — параллельно
+	parkedEmail string        // аккаунт, который убрали в запас на время входа в другой (вернём, если вход не вышел)
+	loginSess   *loginSession // вход, который ждёт код подтверждения
+	loginBG     loginBG       // текущий вход, идущий в фоне
+	jobs        *Jobs
 
 	purchMu    sync.Mutex
 	purchCache map[string][]StoreApp
@@ -393,6 +394,15 @@ func (s *Server) runLogin(parent context.Context, email, password, code string) 
 	if parent.Err() != nil { // пока ждали очередь, вход уже отменили
 		return LoginResult{Error: "cancelled", Hint: "Вход отменён."}
 	}
+	// Входим в другой аккаунт, когда уже есть вошедший: прежний прячем в запас, чтобы потом переключиться без пароля.
+	if code == "" {
+		s.parkedEmail = ""
+		if cur := s.tools.AuthInfo(parent); cur.LoggedIn && !strings.EqualFold(cur.Email, email) {
+			if err := parkAccount(cur); err == nil {
+				s.parkedEmail = cur.Email
+			}
+		}
+	}
 	var res LoginResult
 	switch {
 	case code != "" && s.loginSess != nil && strings.EqualFold(s.loginSess.email, email):
@@ -425,6 +435,17 @@ func (s *Server) runLogin(parent context.Context, email, password, code string) 
 	} else if res.OK {
 		logf("вход выполнен")
 	}
+	// Не вышло войти в новый — возвращаем тот, что был (если ждём код, оставляем как есть)
+	if !res.OK && !res.NeedCode && s.parkedEmail != "" {
+		if !s.tools.AuthInfo(parent).LoggedIn {
+			clearActiveFiles()
+			_ = unparkAccount(s.parkedEmail)
+		}
+		s.parkedEmail = ""
+	}
+	if res.OK {
+		s.parkedEmail = ""
+	}
 	s.purchMu.Lock()
 	s.purchCache = map[string][]StoreApp{}
 	s.purchMu.Unlock()
@@ -440,6 +461,76 @@ func (s *Server) handleLogout(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := s.ctx(r, 30*time.Second)
 	defer cancel()
 	s.tools.Logout(ctx)
+	writeJSON(w, map[string]bool{"ok": true})
+}
+
+func (s *Server) clearPurchCache() {
+	s.purchMu.Lock()
+	s.purchCache = map[string][]StoreApp{}
+	s.purchMu.Unlock()
+}
+
+// список сохранённых (неактивных) аккаунтов
+func (s *Server) handleAccounts(w http.ResponseWriter, r *http.Request) {
+	list := SavedAccounts()
+	if list == nil {
+		list = []SavedAccount{}
+	}
+	writeJSON(w, map[string]interface{}{"accounts": list})
+}
+
+func (s *Server) handleAccountSwitch(w http.ResponseWriter, r *http.Request) {
+	if !s.needTools(w) {
+		return
+	}
+	var req struct{ Email string }
+	if err := readBody(r, &req); err != nil || strings.TrimSpace(req.Email) == "" {
+		writeErr(w, http.StatusBadRequest, "не указан аккаунт")
+		return
+	}
+	s.authMu.Lock()
+	defer s.authMu.Unlock()
+	ctx, cancel := s.ctx(r, 30*time.Second)
+	defer cancel()
+	if err := s.tools.SwitchAccount(ctx, req.Email); err != nil {
+		logf("переключение аккаунта не вышло: %v", err)
+		writeErr(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	logf("переключился на другой аккаунт")
+	s.clearPurchCache()
+	writeJSON(w, map[string]bool{"ok": true})
+}
+
+// «Добавить аккаунт»: текущий уходит в запас, окно показывает вход
+func (s *Server) handleAccountAdd(w http.ResponseWriter, r *http.Request) {
+	if !s.needTools(w) {
+		return
+	}
+	s.authMu.Lock()
+	defer s.authMu.Unlock()
+	ctx, cancel := s.ctx(r, 30*time.Second)
+	defer cancel()
+	if _, err := s.tools.ParkActive(ctx); err != nil {
+		writeErr(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	s.clearPurchCache()
+	writeJSON(w, map[string]bool{"ok": true})
+}
+
+func (s *Server) handleAccountForget(w http.ResponseWriter, r *http.Request) {
+	var req struct{ Email string }
+	if err := readBody(r, &req); err != nil || strings.TrimSpace(req.Email) == "" {
+		writeErr(w, http.StatusBadRequest, "не указан аккаунт")
+		return
+	}
+	s.authMu.Lock()
+	defer s.authMu.Unlock()
+	if err := ForgetAccount(req.Email); err != nil {
+		writeErr(w, http.StatusBadRequest, err.Error())
+		return
+	}
 	writeJSON(w, map[string]bool{"ok": true})
 }
 
@@ -1346,6 +1437,10 @@ func main() {
 		"/api/login-cancel":    s.handleLoginCancel,
 		"/api/apple-link":      s.handleAppleLink,
 		"/api/logout":          s.handleLogout,
+		"/api/accounts":        s.handleAccounts,
+		"/api/account-switch":  s.handleAccountSwitch,
+		"/api/account-add":     s.handleAccountAdd,
+		"/api/account-forget":  s.handleAccountForget,
 		"/api/search":          s.handleSearch,
 		"/api/catalog":         s.handleCatalog,
 		"/api/list":            s.handleList,
