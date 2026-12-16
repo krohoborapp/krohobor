@@ -1175,7 +1175,7 @@ function openWhatsNew() {
   $('whatsBody').innerHTML = list.map((n, i) => `<div class="wn"><div class="tx"><b>${esc(n.t)}</b><span>${esc(n.d)}</span></div><button class="btn sm" onclick="goNews(${i})">${esc(n.b)}</button></div>`).join('');
   openModal('whatsModal');
 }
-function goNews(i) { closeModal('whatsModal'); const n = (NEWS[S.version] || [])[i]; if (n) n.go(); }
+function goNews(i) { closeModal('whatsModal'); const n = (NEWS[S.version] || [])[i]; if (n) { n.go(); if (!S.newsHinted) { S.newsHinted = 1; setTimeout(() => toast('Список «Что нового» всегда под рукой', 'Кнопка «Помощь» → «Что нового в этой версии»'), 900); } } }
 async function openChangelog() {
   closeModal('helpModal');
   $('newsT').textContent = 'История версий';
@@ -2170,6 +2170,7 @@ function openHelp(open) {
   $('helpBody').innerHTML = `<div style="display:flex;align-items:center;gap:10px"><h3 style="flex:1">Как пользоваться</h3><button class="xbtn" onclick="closeModal('helpModal')" aria-label="Закрыть">×</button></div>
     <ol class="steps"><li><b>Войди в Apple ID</b><span>Слева внизу.</span></li><li><b>Найди приложение</b><span>Поиск (${KEY}), каталог или покупки.</span></li><li><b>Выбери версию</b><span>Видно, подойдёт ли к твоей iOS.</span></li><li><b>Подключи iPhone</b><span>Кабелем, «Доверять».</span></li><li><b>Скачай и поставь</b><span>Одной кнопкой.</span></li></ol>
     ${tips ? `<p class="lede" style="font-size:13px">${tips}</p>` : ''}
+    ${NEWS[S.version] ? `<p style="margin:12px 0 0"><a href="#" onclick="closeModal('helpModal');openWhatsNew();return false">Что нового в этой версии — и где это найти</a></p>` : ''}
     <p style="margin:12px 0 0"><a href="#" onclick="openChangelog();return false">История версий — что менялось</a></p>
     <h3 style="font-size:17px;margin-top:14px">Частые вопросы</h3>
     <div class="faq">${FAQ().map(([k, q, a]) => `<details ${open === k ? 'open' : ''}><summary>${esc(q)}</summary><div class="a">${a}</div></details>`).join('')}</div>
