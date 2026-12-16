@@ -290,6 +290,11 @@ h2{margin:0;font:750 27px/1.15 var(--disp);letter-spacing:-.5px}
 .me:hover{background:var(--hover)}
 .av{width:34px;height:34px;border-radius:50%;background:var(--card);display:grid;place-items:center;font-weight:800;flex:none}
 .me.on .av{background:var(--y);color:var(--ink)}
+.me.alt{padding:6px 10px;background:transparent;box-shadow:inset 0 0 0 1px var(--hover);margin-top:-2px}
+.me.alt:hover{background:var(--hover)}
+.me.alt .av{width:28px;height:28px;font-size:13px;opacity:.85}
+.me.alt .who b{font-size:13.5px}
+.me.alt.busy{opacity:.55;pointer-events:none}
 .me .who{min-width:0}
 .me .who b{display:block;font-size:14.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .me .who span{display:block;color:var(--muted);font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -664,6 +669,7 @@ body.tourall.flying .tlabel{opacity:0!important;transition:none}
 <nav class="float" id="menu">
   <div class="brand"><div class="mark">К</div><div><b>Дима Крохобор</b><small>возврат приложений на iPhone</small></div></div>
   <button class="me" id="session" onclick="openAccount()"><span class="av" id="accAv">?</span><span class="who"><b id="accName">Проверяю…</b><span id="accMail">Apple ID</span></span></button>
+  <div id="accOthers"></div>
   <div id="navs"></div>
   <button class="nav allbtn" id="allBtn" onclick="showView(S.view==='all'?'home':'all')" title="Весь стол сразу. Клавиши: Esc или 0"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg><span class="lbl"><b>Весь стол</b><span>общий план, нажми на блок</span></span></button>
   <button class="nav allbtn" id="replyNavBtn" onclick="openReplies()" style="display:none" title="Ответ Димы на твой отчёт"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20.5l1.5-4.6A8 8 0 1 1 21 12z"/></svg><span class="lbl"><b>Ответ от Димы</b><span id="replyNavSub">прочитано</span></span><i class="rbadge" id="replyBadge" hidden></i></button>
@@ -976,7 +982,7 @@ async function loadStatus(quick) {
     $('tgBtn').href = S.channel; $('tgLine').href = S.channel; $('verLbl').textContent = 'версия ' + s.version; $('verTxt').textContent = s.version;
     if (s.toolError) S.toolError = s.toolError;
     S.translocated = !!s.translocated;
-    if (!quick) S.account = s.account || null;
+    if (!quick) { S.account = s.account || null; paintSidebarAccounts(); }
     const on = !!(S.account && S.account.loggedIn), who = on ? accWho(S.account) : '';
     $('session').classList.toggle('on', on);
     $('accAv').textContent = on ? (who.trim()[0] || '✓').toUpperCase() : '?';
@@ -1040,22 +1046,34 @@ async function paintSavedAccounts(id, label) {
   const el = $(id); if (!el) return;
   el.innerHTML = list.length ? '<div class="acch">Другие аккаунты</div>' + savedRowsHTML(list, label) : '';
 }
-async function doSwitch(btn) {
-  const email = btn.dataset.e, label = btn.textContent; btn.disabled = true; btn.innerHTML = '<span class="spin"></span>';
+async function switchTo(email) {
   try {
     await api('/api/account-switch', {json:{email}});
     closeModal('accModal'); closeModal('loginModal'); S.purchases = null; await loadStatus(); renderAll(); loadSavedPurchases();
     toast('Аккаунт переключён', S.account && hideMail(S.account.email), {icon:ICON_OK, color:'var(--ok)'});
-  } catch (e) { btn.disabled = false; btn.textContent = label; toast('Не получилось переключить', e.message); paintSavedAccounts('accList', 'Перейти'); paintSavedAccounts('savedBox', 'Войти'); }
+    return true;
+  } catch (e) { toast('Не получилось переключить', e.message); return false; }
+  finally { paintSavedAccounts('accList', 'Перейти'); paintSavedAccounts('savedBox', 'Войти'); paintSidebarAccounts(); }
+}
+async function doSwitch(btn) {
+  const label = btn.textContent; btn.disabled = true; btn.innerHTML = '<span class="spin"></span>';
+  if (!(await switchTo(btn.dataset.e))) { btn.disabled = false; btn.textContent = label; }
+}
+// остальные Apple ID — прямо в левой колонке, под текущим: один клик, и аккаунт сменился
+async function paintSidebarAccounts() {
+  let list = [];
+  try { list = (await api('/api/accounts')).accounts || []; } catch (e) {}
+  const el = $('accOthers'); if (!el) return;
+  el.innerHTML = list.map(a => `<button class="me alt" data-e="${esc(a.email)}" title="Перейти на этот аккаунт" onclick="this.classList.add('busy');switchTo(this.dataset.e)"><span class="av">${esc((REC ? 'А' : (a.name || a.email || '?').trim()[0] || '?').toUpperCase())}</span><span class="who"><b>${esc(REC ? 'Аккаунт' : (a.name || hideMail(a.email)))}</b><span>${a.storefront ? 'регион ' + esc(a.storefront) + ' · ' : ''}нажми, чтобы перейти</span></span></button>`).join('');
 }
 async function doForget(email) {
   if (!confirm('Убрать этот аккаунт из списка? Чтобы вернуться в него, понадобится снова ввести пароль и код.')) return;
   try { await api('/api/account-forget', {json:{email}}); } catch (e) {}
-  paintSavedAccounts('accList', 'Перейти'); paintSavedAccounts('savedBox', 'Войти');
+  paintSavedAccounts('accList', 'Перейти'); paintSavedAccounts('savedBox', 'Войти'); paintSidebarAccounts();
 }
 async function doAddAccount() {
   await api('/api/account-add', {method:'POST'}).catch(()=>{});
-  closeModal('accModal'); S.purchases = null; await loadStatus(); renderAll(); showLogin();
+  closeModal('accModal'); S.purchases = null; await loadStatus(); renderAll(); paintSidebarAccounts(); showLogin();
 }
 function showLogin() { loginTok++; $('loginBox').innerHTML = '<div id="savedBox"></div>' + loginFormHTML('m'); openModal('loginModal'); setTimeout(() => $('mEmail').focus(), 50); checkAppleLink(); paintSavedAccounts('savedBox', 'Войти'); }
 // связь с сервером входа Apple: проверяется при открытии окна входа
