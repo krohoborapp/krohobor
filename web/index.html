@@ -290,6 +290,8 @@ h2{margin:0;font:750 27px/1.15 var(--disp);letter-spacing:-.5px}
 .me:hover{background:var(--hover)}
 .av{width:34px;height:34px;border-radius:50%;background:var(--card);display:grid;place-items:center;font-weight:800;flex:none}
 .me.on .av{background:var(--y);color:var(--ink)}
+.wn{display:flex;align-items:center;gap:12px;padding:11px 0;border-top:1px solid var(--hover)}
+.wn .tx{flex:1;min-width:0}.wn .tx b{display:block;font-size:14.5px}.wn .tx span{display:block;font-size:13px;opacity:.7;margin-top:2px}
 .me.alt{padding:6px 10px;background:transparent;box-shadow:inset 0 0 0 1px var(--hover);margin-top:-2px}
 .me.alt:hover{background:var(--hover)}
 .me.alt .av{width:28px;height:28px;font-size:13px;opacity:.85}
@@ -712,6 +714,7 @@ body.tourall.flying .tlabel{opacity:0!important;transition:none}
   <h3>Новые маскировки</h3><p class="lede">Поставь их на iPhone из App Store, пока их не удалили, — тогда они навсегда останутся в твоих покупках, и программа сможет вернуть их в любой момент.</p>
   <div id="freshList"></div><div class="acts2"><a class="btn tg" id="freshTg" target="_blank" rel="noopener">Подробнее в канале</a><button class="btn ghost" onclick="dismissFresh()">Понятно</button></div></div></div>
 
+<div class="veil" id="whatsModal"><div class="sheet wide"><h3 id="whatsT"></h3><p class="lede">Нажми «Показать» — программа сама откроет нужное место.</p><div id="whatsBody"></div><div class="acts2"><button class="btn" onclick="closeModal('whatsModal')">Понятно</button></div></div></div>
 <div class="veil" id="newsModal"><div class="sheet wide">
   <h3 id="newsT"></h3><div class="news" id="newsBody"></div>
   <div class="acts2"><a class="lnk" id="newsGh" target="_blank" rel="noopener" style="margin-right:auto;align-self:center">Страница версии на GitHub</a><button class="btn ghost" onclick="closeModal('newsModal')">Позже</button><button class="btn" onclick="closeModal('newsModal');doUpdate()">Обновить</button></div></div></div>
@@ -1156,6 +1159,23 @@ function mdLite(t) {
   }
   return html + (list ? '</ul>' : '');
 }
+async // «Что нового» после обновления: у каждого пункта кнопка, которая сама ведёт в нужное место программы
+const NEWS = {
+  '1.4.43': [
+    {t:'Несколько Apple ID', d:'Второй аккаунт появляется в левом меню под первым — переключайся одним кликом, без пароля и кода. Добавить аккаунт: нажми на свой аккаунт слева.', b:'Показать', go: () => (S.account && S.account.loggedIn) ? openAccount() : showLogin()},
+    {t:'В каких странах доступно приложение', d:'Открой любое приложение — в карточке есть кнопка, которая проверит все 175 магазинов App Store.', b:'Показать', go: () => { showView('home'); $('q').value = 'Сбер'; doSearch(); toast('Открой любое приложение', 'В карточке — кнопка «В каких странах доступно»'); }},
+    {t:'Подключение iPhone', d:'В «Проверке» можно выбрать, как искать iPhone: по кабелю, по Wi‑Fi или обоими способами. Если телефонов несколько — «Работать с этим».', b:'Показать', go: () => showView('device')},
+    {t:'Новые маскировки в каталоге', d:'Рокетбанк, Альфа-Бизнес, Т-Банк (Strata), Макс (teens), GigaChat и другие — с пометкой «новое».', b:'Показать', go: () => showView('catalog')},
+    {t:'Библиотека', d:'Больше не съезжает в узком окне: кнопки переносятся, список файлов на месте.', b:'Показать', go: () => showView('library')}
+  ]
+};
+function openWhatsNew() {
+  const list = NEWS[S.version]; if (!list) return;
+  $('whatsT').textContent = 'Что нового в версии ' + S.version;
+  $('whatsBody').innerHTML = list.map((n, i) => `<div class="wn"><div class="tx"><b>${esc(n.t)}</b><span>${esc(n.d)}</span></div><button class="btn sm" onclick="goNews(${i})">${esc(n.b)}</button></div>`).join('');
+  openModal('whatsModal');
+}
+function goNews(i) { closeModal('whatsModal'); const n = (NEWS[S.version] || [])[i]; if (n) n.go(); }
 async function openChangelog() {
   closeModal('helpModal');
   $('newsT').textContent = 'История версий';
@@ -2630,6 +2650,11 @@ addEventListener('keydown', e => {
   if (!S.settings.wizardDone || (S.settings.wizardVer || 0) < 2) { if (S.settings.tourSeen) openWizard(); else openTour(true); }
   else if (!S.settings.tourSeen) openTour(false);
   else setTimeout(() => showView('home'), 350);
+  // после обновления один раз показываем, что нового и где это найти; на первом запуске просто запоминаем версию
+  if (S.settings.seenNews !== S.version) {
+    saveSetting({seenNews: S.version});
+    if (S.settings.wizardDone && S.settings.tourSeen && NEWS[S.version]) setTimeout(openWhatsNew, 1800);
+  }
 })();
 </script>
 </body>

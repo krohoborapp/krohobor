@@ -1496,6 +1496,9 @@ func main() {
 				if v, ok := req["wizardVer"].(float64); ok {
 					st.WizardVer = int(v)
 				}
+				if v, ok := req["seenNews"].(string); ok && len(v) < 32 {
+					st.SeenNews = v
+				}
 				if v, ok := req["netMode"].(string); ok && (v == "cable" || v == "auto" || v == "both") {
 					st.NetMode = v
 				}
