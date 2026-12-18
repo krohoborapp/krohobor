@@ -1000,6 +1000,9 @@ async function loadStatus(quick) {
     renderBanners();
   } catch (e) { $('accName').textContent = 'Нет связи с программой'; }
 }
+// плашка «Что нового» висит сверху, пока человек сам не закроет её крестиком
+function newsBannerOn() { return !!(NEWS[S.version] && S.settings.wizardDone && S.settings.tourSeen && S.settings.newsClosed !== S.version); }
+function closeNewsBanner() { S.settings.newsClosed = S.version; saveSetting({newsClosed: S.version}); renderBanners(); }
 function renderBanners() {
   let html = '';
   if (S.translocated) html += `<div class="banner float drv" style="position:static"><span class="grow"><b>Перенеси программу в «Программы».</b> Сейчас она запущена прямо из архива или «Загрузок», и macOS держит её во временной папке — из-за этого не сработает обновление. Закрой программу, перетащи «Дима Крохобор» в папку «Программы» в Finder и запускай оттуда.</span></div>`;
@@ -1008,6 +1011,7 @@ function renderBanners() {
   if (S.update) html += `<div class="banner float" style="position:static"><span class="grow">Вышла версия <b>${esc(S.update.version)}</b>. Обнови программу, чтобы всё работало как надо.</span><button class="btn ghost sm" onclick="openNews()">Что нового</button><button class="btn sm" onclick="doUpdate()">Обновить</button></div>`;
   if (!driverOK() && S.settings.wizardDone) html += `<div class="banner float drv" style="position:static"><span class="grow"><b>Нужен драйвер Apple.</b> Без него Windows не видит iPhone.</span><button class="btn sm" onclick="installDriver()">Установить драйвер Apple</button></div>`;
   if (S.fresh.length) html += `<div class="banner float" style="position:static"><span class="grow"><b>${S.fresh.length === 1 ? 'Новая маскировка' : 'Новые маскировки'}:</b> ${esc(S.fresh.slice(0, 3).map(e => e.brand + (e.store ? ' («' + e.store + '»)' : '')).join(', '))}${S.fresh.length > 3 ? ' и ещё ' + (S.fresh.length - 3) : ''}</span><button class="btn sm" onclick="openFresh()">Посмотреть</button><a class="btn tg sm" href="${esc(S.channel)}" target="_blank" rel="noopener">Подробнее в канале</a></div>`;
+  if (newsBannerOn()) html += `<div class="banner float" style="position:static"><span class="grow"><b>Что нового в версии ${esc(S.version)}.</b> Посмотри, что добавилось и где это найти.</span><button class="btn sm" onclick="openWhatsNew()">Что нового</button><button class="btn ghost sm" title="Закрыть плашку" aria-label="Закрыть" onclick="closeNewsBanner()">✕</button></div>`;
   const changed = $('banners').innerHTML !== html; $('banners').innerHTML = html;
   if (changed && pos.home && !wizMode) { layout(); flyTo(camFor(S.view), 500); renderEdges(); }
 }
