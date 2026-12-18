@@ -681,6 +681,7 @@ body.tourall.flying .tlabel{opacity:0!important;transition:none}
   <button class="nav allbtn" id="allBtn" onclick="showView(S.view==='all'?'home':'all')" title="Весь стол сразу. Клавиши: Esc или 0"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg><span class="lbl"><b>Весь стол</b><span>общий план, нажми на блок</span></span></button>
   <button class="nav allbtn" id="replyNavBtn" onclick="openReplies()" style="display:none" title="Ответ Димы на твой отчёт"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20.5l1.5-4.6A8 8 0 1 1 21 12z"/></svg><span class="lbl"><b>Ответ от Димы</b><span id="replyNavSub">прочитано</span></span><i class="rbadge" id="replyBadge" hidden></i></button>
   <button class="nav allbtn" id="reportNavBtn" onclick="openReport()" title="Если что-то не работает: программа соберёт отчёт и отправит Диме"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 2.5 20h19L12 3z"/><path d="M12 10v4.5M12 17.5v.01"/></svg><span class="lbl"><b>Сообщить о проблеме</b><span>что-то не работает</span></span></button>
+  <a class="tgline newsline" id="newsLine" href="#" hidden onclick="openWhatsNew();return false" style="color:var(--y)"><span style="font-size:16px;width:18px;text-align:center">✦</span><span id="newsLineTxt">Что нового</span></a>
   <a class="tgline" id="tgLine" target="_blank" rel="noopener" href="https://t.me/krohobortv"><svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M21.9 4.3 18.7 19.4c-.2 1.1-.9 1.3-1.8.8l-4.9-3.6-2.4 2.3c-.3.3-.5.5-1 .5l.3-5 9.2-8.3c.4-.4-.1-.6-.6-.2L6.1 13 1.2 11.5c-1.1-.3-1.1-1.1.2-1.6L20.5 2.6c.9-.3 1.7.2 1.4 1.7z"/></svg>Новые маскировки — в канале</a>
   <div class="mfoot">
     <button class="round" id="themeBtn" onclick="toggleTheme()" title="Светлая или тёмная тема"></button>
@@ -1003,7 +1004,9 @@ async function loadStatus(quick) {
 // плашка «Что нового» висит сверху, пока человек сам не закроет её крестиком
 function newsBannerOn() { return !!(NEWS[S.version] && S.settings.wizardDone && S.settings.tourSeen && S.settings.newsClosed !== S.version); }
 function closeNewsBanner() { S.settings.newsClosed = S.version; saveSetting({newsClosed: S.version}); renderBanners(); }
+function paintNewsLine() { const el = $('newsLine'); if (!el) return; const on = !!NEWS[S.version]; el.hidden = !on; if (on) $('newsLineTxt').textContent = 'Что нового в версии ' + S.version; }
 function renderBanners() {
+  paintNewsLine();
   let html = '';
   if (S.translocated) html += `<div class="banner float drv" style="position:static"><span class="grow"><b>Перенеси программу в «Программы».</b> Сейчас она запущена прямо из архива или «Загрузок», и macOS держит её во временной папке — из-за этого не сработает обновление. Закрой программу, перетащи «Дима Крохобор» в папку «Программы» в Finder и запускай оттуда.</span></div>`;
   if (S.toolError) html += `<div class="banner float note err" style="position:static">${esc(S.toolError)}</div>`;
