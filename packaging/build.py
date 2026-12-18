@@ -114,7 +114,7 @@ with open(os.path.join(app, "Contents", "Info.plist"), "w", encoding="utf-8") as
 """)
 
 dmg_script = f"""#!/bin/zsh
-# Собирает {SLUG}-{VER}.dmg из «{NAME}.app» — его качают люди, из него же обновляется программа. Запускать на маке.
+# Собирает {SLUG}-{VER}-mac.dmg из «{NAME}.app» — его качают люди, из него же обновляется программа. Запускать на маке.
 cd "$(dirname "$0")" || exit 1
 APP="{NAME}.app"
 echo "Подписываю приложение (бесплатная подпись без аккаунта разработчика)…"
@@ -138,13 +138,13 @@ echo "Собираю DMG…"
 STAGE=$(mktemp -d)
 cp -R "$APP" "$STAGE/"
 ln -s /Applications "$STAGE/Программы"
-rm -f "{SLUG}-{VER}.dmg"
-for i in 1 2 3; do hdiutil create -volname "{NAME}" -srcfolder "$STAGE" -ov -format UDZO "{SLUG}-{VER}.dmg" && break; sleep 5; done
-[ -f "{SLUG}-{VER}.dmg" ] || exit 1
+rm -f "{SLUG}-{VER}-mac.dmg"
+for i in 1 2 3; do hdiutil create -volname "{NAME}" -srcfolder "$STAGE" -ov -format UDZO "{SLUG}-{VER}-mac.dmg" && break; sleep 5; done
+[ -f "{SLUG}-{VER}-mac.dmg" ] || exit 1
 rm -rf "$STAGE"
 echo ""
-echo "Готово: {SLUG}-{VER}.dmg лежит рядом с этим файлом."
-[ -z "$CI" ] && open -R "{SLUG}-{VER}.dmg"
+echo "Готово: {SLUG}-{VER}-mac.dmg лежит рядом с этим файлом."
+[ -z "$CI" ] && open -R "{SLUG}-{VER}-mac.dmg"
 exit 0
 """
 intel_script = f"""#!/bin/zsh

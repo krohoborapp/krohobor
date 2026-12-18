@@ -1,7 +1,7 @@
 package main
 
 // Проверка обновлений через релизы GitHub и обновление в один клик.
-// Ожидаемые файлы релиза: DimaKrohobor-<версия>.dmg (внутри «Дима Крохобор.app»),
+// Ожидаемые файлы релиза: DimaKrohobor-<версия>-mac.dmg (внутри «Дима Крохобор.app»),
 // DimaKrohobor-<версия>-windows.zip и DimaKrohobor-<версия>-linux.zip (внутри папка с программой).
 
 import (
@@ -379,6 +379,9 @@ func checkUpdateByRedirect(ctx context.Context) *Release {
 	}
 	ver := strings.TrimPrefix(tag, "v")
 	name := "DimaKrohobor-" + ver + assetSuffix()
+	if runtime.GOOS == "darwin" {
+		name = "DimaKrohobor-" + ver + "-mac.dmg" // с версии 1.4.43 файл для Mac называется так
+	}
 	r := &Release{Version: ver, URL: "https://github.com/" + UpdateRepo + "/releases/tag/" + tag,
 		Asset: "https://github.com/" + UpdateRepo + "/releases/download/" + tag + "/" + name}
 	updMu.Lock()

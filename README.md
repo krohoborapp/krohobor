@@ -8,7 +8,7 @@ Telegram-канал: https://t.me/krohobortv · чат для вопросов: 
 
 Последняя версия — на странице [Releases](https://github.com/krohoborapp/krohobor/releases/latest):
 
-- **Mac** — `DimaKrohobor-<версия>.dmg`. Подходит для Mac на M‑процессорах и Intel, macOS 11 и новее.
+- **Mac** — `DimaKrohobor-<версия>-mac.dmg`. Подходит для Mac на M‑процессорах и Intel, macOS 11 и новее.
 - **Windows** — `DimaKrohobor-<версия>-windows.zip`. Windows 10 и 11.
 - **Linux** — `DimaKrohobor-<версия>-linux.zip`.
 

@@ -56,3 +56,12 @@ jobs:
             dist/*.dmg
             dist/*-windows.zip
             dist/*-linux.zip
+      - name: Убрать старый файл DMG без слова mac (если остался в черновике)
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          v="${{ needs.build.outputs.ver }}"
+          for id in $(gh api "repos/${{ github.repository }}/releases" --jq ".[] | select(.tag_name==\"v$v\" and .draft) | .assets[] | select(.name==\"DimaKrohobor-$v.dmg\") | .id"); do
+            gh api -X DELETE "repos/${{ github.repository }}/releases/assets/$id"
+          done
