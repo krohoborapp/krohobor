@@ -1419,6 +1419,18 @@ async function loadCatalog() {
   catch (e) { S.catalog = {categories:[], brands:[]}; }
   renderBanners();
 }
+let catSig = '';
+async function refreshCatalogQuiet() {
+  try {
+    const c = await api('/api/catalog');
+    const sig = JSON.stringify(c.brands || []).length + ':' + (c.fresh || []).length;
+    if (catSig && sig === catSig) return;
+    const first = !catSig; catSig = sig;
+    if (first && JSON.stringify(S.catalog && S.catalog.brands || []).length + ':' + ((S.catalog && S.catalog.fresh) || []).length === sig) return;
+    S.catalog = c; S.fresh = c.fresh || []; if (c.channel) S.channel = c.channel;
+    renderBanners(); renderCatalog(); renderPurchases(); renderLibrary(); renderHome();
+  } catch (e) {}
+}
 const isNew = a => a.added && (Date.now() - new Date(a.added).getTime()) < 14*86400e3;
 function renderCatalog() {
   const c = S.catalog; if (!c) return;
@@ -2653,6 +2665,8 @@ addEventListener('keydown', e => {
   rest.then(() => renderAll()).catch(() => {});
   loadSavedPurchases();
   setTimeout(autoCheckUpdate, 6000); setInterval(autoCheckUpdate, 2 * 3600e3);
+  // свежий каталог сервер докачивает в фоне уже после запуска — тихо перечитываем его, чтобы новые маскировки появлялись сразу, а не после перезапуска
+  setTimeout(refreshCatalogQuiet, 25000); setInterval(refreshCatalogQuiet, 15 * 60e3);
   renderAll(); pollJobs();
   if (!S.settings.wizardDone || (S.settings.wizardVer || 0) < 2) { if (S.settings.tourSeen) openWizard(); else openTour(true); }
   else if (!S.settings.tourSeen) openTour(false);
