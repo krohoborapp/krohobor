@@ -1460,7 +1460,8 @@ const isNew = a => a.added && (Date.now() - new Date(a.added).getTime()) < 14*86
 function renderCatalog() {
   const c = S.catalog; if (!c) return;
   const counts = {}; c.brands.forEach(b => counts[b.category] = (counts[b.category]||0) + 1);
-  $('catChips').innerHTML = [['', 'Все', c.brands.length], ...c.categories.map(x => [x, x, counts[x]||0])].map(([k, l, n]) => `<button class="chip ${S.cat === k ? 'on' : ''}" onclick="S.cat=${js(k)};renderCatalog()">${esc(l)}<i>${n}</i></button>`).join('');
+  const nNew = c.brands.filter(b => b.apps.some(isNew)).length;
+  $('catChips').innerHTML = [['', 'Все', c.brands.length], ...(nNew ? [['__new', '✦ Новое', nNew]] : []), ...c.categories.map(x => [x, x, counts[x]||0])].map(([k, l, n]) => `<button class="chip ${S.cat === k ? 'on' : ''}" onclick="S.cat=${js(k)};renderCatalog()">${esc(l)}<i>${n}</i></button>`).join('');
   $('legendC').innerHTML = legendHTML;
   renderCatalogList();
 }
@@ -1472,7 +1473,7 @@ function renderCatalogList() {
   paintCatFresh();
   const c = S.catalog; if (!c) return;
   const f = norm($('cf').value || '');
-  const list = c.brands.map((b, i) => ({b, i})).filter(x => (!S.cat || x.b.category === S.cat) && (!f || norm(x.b.brand).includes(f) || x.b.apps.some(a => norm(a.name).includes(f))));
+  const list = c.brands.map((b, i) => ({b, i})).filter(x => (!S.cat || (S.cat === '__new' ? x.b.apps.some(isNew) : x.b.category === S.cat)) && (!f || norm(x.b.brand).includes(f) || x.b.apps.some(a => norm(a.name).includes(f))));
   const shown = list.slice(0, 240); let g = '', html = '';
   shown.forEach(({b, i}) => {
     if (!S.cat && !f && b.category !== g) { g = b.category; html += `<div class="ghead">${esc(g)}</div>`; }
