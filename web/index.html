@@ -641,6 +641,7 @@ body.tourall.flying .tlabel{opacity:0!important;transition:none}
 
   <section class="block" id="b-catalog"><div class="panel">
     <div class="head"><div class="grow"><h2>Российские приложения</h2><p class="lede">Банки, госсервисы, магазины — со всеми версиями, которые прячутся в App Store под другими названиями<button class="qtip" data-tip="Маскировка — сервис выпускает своё приложение под другим названием, чтобы его не удалили из App Store. Внутри то же приложение банка или магазина. В каталоге все маскировки собраны под настоящим названием.">?</button>. Каталог обновляется сам.</p></div><input class="field" id="cf" placeholder="Фильтр" style="width:190px" oninput="renderCatalogList()"></div>
+    <div id="catFresh"></div>
     <div class="chips" id="catChips"></div>
     <div class="legend" id="legendC"></div>
     <div class="scroll"><div class="cgrid" id="catGrid"><div class="empty"><span class="spin"></span> Загружаю каталог…</div></div></div>
@@ -1463,7 +1464,12 @@ function renderCatalog() {
   $('legendC').innerHTML = legendHTML;
   renderCatalogList();
 }
+function paintCatFresh() {
+  const el = $('catFresh'); if (!el) return;
+  el.innerHTML = S.fresh.length ? `<div class="banner float" style="position:static;margin:0 0 12px"><span class="grow"><b>${S.fresh.length === 1 ? 'Новая маскировка' : 'Новые маскировки'}:</b> ${esc(S.fresh.slice(0, 4).map(e => e.brand).join(', '))}${S.fresh.length > 4 ? ' и ещё ' + (S.fresh.length - 4) : ''}</span><button class="btn sm" onclick="openFresh()">Посмотреть, что нового</button></div>` : '';
+}
 function renderCatalogList() {
+  paintCatFresh();
   const c = S.catalog; if (!c) return;
   const f = norm($('cf').value || '');
   const list = c.brands.map((b, i) => ({b, i})).filter(x => (!S.cat || x.b.category === S.cat) && (!f || norm(x.b.brand).includes(f) || x.b.apps.some(a => norm(a.name).includes(f))));
