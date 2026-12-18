@@ -292,7 +292,12 @@ h2{margin:0;font:750 27px/1.15 var(--disp);letter-spacing:-.5px}
 .me.on .av{background:var(--y);color:var(--ink)}
 .wn{display:flex;align-items:center;gap:12px;padding:11px 0;border-top:1px solid var(--hover)}
 .wn .tx{flex:1;min-width:0}.wn .tx b{display:block;font-size:14.5px}.wn .tx span{display:block;font-size:13px;opacity:.7;margin-top:2px}
-.me.alt{padding:6px 10px;background:transparent;box-shadow:inset 0 0 0 1px var(--hover);margin-top:-2px}
+.me.multi.on{box-shadow:inset 0 0 0 2px var(--y);background:rgba(251,189,3,.10);position:relative}
+.me.multi.on::after{content:'активен';position:absolute;top:7px;right:10px;font-size:10.5px;font-weight:800;letter-spacing:.3px;text-transform:uppercase;color:var(--ink);background:var(--y);padding:2px 7px;border-radius:99px}
+.me.multi.on .who{padding-right:62px}
+.me.alt{padding:6px 10px;background:transparent;box-shadow:inset 0 0 0 1px var(--hover);margin-top:-2px;opacity:.82}
+.me.alt:hover{opacity:1}
+.me.alt .av{background:var(--hover);color:var(--muted,inherit)}
 .me.alt:hover{background:var(--hover)}
 .me.alt .av{width:28px;height:28px;font-size:13px;opacity:.85}
 .me.alt .who b{font-size:13.5px}
@@ -1067,7 +1072,8 @@ async function paintSidebarAccounts() {
   let list = [];
   try { list = (await api('/api/accounts')).accounts || []; } catch (e) {}
   const el = $('accOthers'); if (!el) return;
-  el.innerHTML = list.map(a => `<button class="me alt" data-e="${esc(a.email)}" title="Перейти на этот аккаунт" onclick="this.classList.add('busy');switchTo(this.dataset.e)"><span class="av">${esc((REC ? 'А' : (a.name || a.email || '?').trim()[0] || '?').toUpperCase())}</span><span class="who"><b>${esc(REC ? 'Аккаунт' : (a.name || hideMail(a.email)))}</b><span>${a.storefront ? 'регион ' + esc(a.storefront) + ' · ' : ''}нажми, чтобы перейти</span></span></button>`).join('');
+  const ses = $('session'); if (ses) ses.classList.toggle('multi', list.length > 0);
+  el.innerHTML = list.map(a => `<button class="me alt" data-e="${esc(a.email)}" title="Перейти на этот аккаунт" onclick="this.classList.add('busy');switchTo(this.dataset.e)"><span class="av">${esc((REC ? 'А' : (a.name || a.email || '?').trim()[0] || '?').toUpperCase())}</span><span class="who"><b>${esc(REC ? 'Аккаунт' : (a.name || hideMail(a.email)))}</b><span>${a.storefront ? 'регион ' + esc(a.storefront) + ' · ' : ''}перейти</span></span></button>`).join('');
 }
 async function doForget(email) {
   if (!confirm('Убрать этот аккаунт из списка? Чтобы вернуться в него, понадобится снова ввести пароль и код.')) return;
