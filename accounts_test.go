@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 )
 
 func writeAuth(t *testing.T, tag string) {
@@ -68,5 +69,33 @@ func TestForgetAndUnsafeNames(t *testing.T) {
 	}
 	if n := len(SavedAccounts()); n != 0 {
 		t.Fatalf("после «убрать» список должен быть пуст, есть %d", n)
+	}
+}
+
+func TestSortPurchasesNewestFirst(t *testing.T) {
+	d := func(s string) time.Time { tm, _ := parseAnyDate(s); return tm }
+	for _, tc := range [][]string{
+		{"21 Sep 2026", "2 Oct 2026", "3 Dec 2026"}, // ipatool отдал старые первыми
+		{"3 Dec 2026", "2 Oct 2026", "21 Sep 2026"}, // или свежие первыми
+		{"Sep 21, 2026", "Oct 2, 2026", "Dec 3, 2026"},
+	} {
+		var apps []StoreApp
+		var times []time.Time
+		var oks []bool
+		for _, s := range tc {
+			tm, ok := parseAnyDate(s)
+			if !ok {
+				t.Fatalf("дата не разобралась: %q", s)
+			}
+			apps = append(apps, StoreApp{Date: s})
+			times, oks = append(times, tm), append(oks, ok)
+		}
+		got := sortPurchasesNewestFirst(apps, times, oks)
+		if !d(got[0].Date).After(d(got[1].Date)) || !d(got[1].Date).After(d(got[2].Date)) {
+			t.Fatalf("порядок неверный для %v: %v", tc, got)
+		}
+	}
+	if shortDate("Sep 21, 2026") != "21.09.2026" {
+		t.Fatalf("shortDate: %q", shortDate("Sep 21, 2026"))
 	}
 }
