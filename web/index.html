@@ -1067,13 +1067,30 @@ async function doSwitch(btn) {
   const label = btn.textContent; btn.disabled = true; btn.innerHTML = '<span class="spin"></span>';
   if (!(await switchTo(btn.dataset.e))) { btn.disabled = false; btn.textContent = label; }
 }
-// остальные Apple ID — прямо в левой колонке, под текущим: один клик, и аккаунт сменился
+// все Apple ID — прямо в левой колонке, всегда в одном и том же порядке; жёлтая рамка «активен» просто переезжает с одного на другой
+function accOrderLoad() { try { return JSON.parse(localStorage.getItem('accOrder') || '[]'); } catch (e) { return []; } }
 async function paintSidebarAccounts() {
   let list = [];
   try { list = (await api('/api/accounts')).accounts || []; } catch (e) {}
   const el = $('accOthers'); if (!el) return;
-  const ses = $('session'); if (ses) ses.classList.toggle('multi', list.length > 0);
-  el.innerHTML = list.map(a => `<button class="me alt" data-e="${esc(a.email)}" title="Перейти на этот аккаунт" onclick="this.classList.add('busy');switchTo(this.dataset.e)"><span class="av">${esc((REC ? 'А' : (a.name || a.email || '?').trim()[0] || '?').toUpperCase())}</span><span class="who"><b>${esc(REC ? 'Аккаунт' : (a.name || hideMail(a.email)))}</b><span>${a.storefront ? 'регион ' + esc(a.storefront) + ' · ' : ''}перейти</span></span></button>`).join('');
+  const ses = $('session');
+  const on = !!(S.account && S.account.loggedIn);
+  const multi = list.length > 0 && on;
+  if (ses) { ses.classList.toggle('multi', list.length > 0); ses.style.display = multi ? 'none' : ''; }
+  if (!multi) { el.innerHTML = list.map(a => accCardHTML(a, false)).join(''); return; }
+  const key = e => String(e || '').trim().toLowerCase();
+  const all = [{email: S.account.email, name: accWho(S.account), storefront: S.account.storefront || '', active: true}].concat(list);
+  let order = accOrderLoad().filter(e => all.some(a => key(a.email) === e));
+  all.forEach(a => { if (!order.includes(key(a.email))) order.push(key(a.email)); });
+  try { localStorage.setItem('accOrder', JSON.stringify(order)); } catch (e) {}
+  all.sort((x, y) => order.indexOf(key(x.email)) - order.indexOf(key(y.email)));
+  el.innerHTML = all.map(a => accCardHTML(a, !!a.active)).join('');
+}
+function accCardHTML(a, active) {
+  const nm = esc(REC ? 'Аккаунт' : (a.name || hideMail(a.email)));
+  const av = esc((REC ? 'А' : (a.name || a.email || '?').trim()[0] || '?').toUpperCase());
+  if (active) return `<button class="me multi on" title="Текущий аккаунт" onclick="openAccount()"><span class="av">${av}</span><span class="who"><b>${nm}</b><span>${esc(hideMail(a.email))}</span></span></button>`;
+  return `<button class="me alt" data-e="${esc(a.email)}" title="Перейти на этот аккаунт" onclick="this.classList.add('busy');switchTo(this.dataset.e)"><span class="av">${av}</span><span class="who"><b>${nm}</b><span>${a.storefront ? 'регион ' + esc(a.storefront) + ' · ' : ''}перейти</span></span></button>`;
 }
 async function doForget(email) {
   if (!confirm('Убрать этот аккаунт из списка? Чтобы вернуться в него, понадобится снова ввести пароль и код.')) return;
