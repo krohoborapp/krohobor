@@ -1562,32 +1562,38 @@ async function loadPurchases(all) {
   // полная история — по годам, чтобы было видно, где идёт загрузка, и список рос на глазах
   const now = new Date().getFullYear(), years = []; for (let y = now; y >= 2008; y--) years.push(y);
   S.purchMode = 'all';
-  const L = S.purchasesLoading = {mode:'all', i:0, n:years.length, year:years[0], found:0, stop:false};
+  const L = S.purchasesLoading = {mode:'all', i:0, n:years.length, year:years[0], found:0, stop:false, t0:Date.now(), yt:Date.now(), failed:[]};
+  const tick = setInterval(() => { if (S.purchasesLoading === L) renderPurchProgress(); else clearInterval(tick); }, 1000);
   S.purchases = []; const seen = new Set();
   renderPurchases();
   for (const y of years) {
     if (L.stop) break;
-    L.year = y; renderPurchProgress();
+    L.year = y; L.yt = Date.now(); renderPurchProgress();
     try {
       const apps = (await api('/api/purchases?year=' + y)).apps || [];
       for (const a of apps) if (!seen.has(a.id)) { seen.add(a.id); S.purchases.push(a); }
-    } catch (e) { L.errors = (L.errors || 0) + 1; }
+    } catch (e) { L.errors = (L.errors || 0) + 1; L.failed.push(y); }
     L.i++; L.found = S.purchases.length; renderPurchProgress(); renderPurchaseList();
   }
   if (!L.stop && L.errors === L.n) { // по годам не вышло — пробуем одним запросом
     L.year = 'вся история'; L.i = 0; renderPurchProgress();
     try { S.purchases = (await api('/api/purchases?all=1&refresh=1')).apps || []; L.errors = 0; } catch (e) { S.purchasesErr = e.message; }
   }
-  S.purchasesAll = !L.stop; S.purchasesLoading = null;
+  clearInterval(tick); S.purchasesAll = !L.stop && !(L.failed.length && L.failed.length < L.n); S.purchasesLoading = null;
   if (!L.stop && S.purchases.length) savePurchases();
-  toast(L.stop ? 'Загрузка истории остановлена' : 'История загружена', `${S.purchases.length} ${plural(S.purchases.length,'приложение','приложения','приложений')}${L.errors ? `, не загрузились ${L.errors} ${plural(L.errors,'год','года','лет')}` : ''}`, {icon:ICON_OK, color:'var(--ok)'});
+  toast(L.stop ? 'Загрузка истории остановлена' : 'История загружена', `${S.purchases.length} ${plural(S.purchases.length,'приложение','приложения','приложений')}${L.errors ? `, не загрузились ${L.errors} ${plural(L.errors,'год','года','лет')}` + (L.failed.length && L.failed.length < 8 ? ' (' + L.failed.join(', ') + ') — Apple не ответила вовремя' : '') : ''}`, {icon:ICON_OK, color:'var(--ok)'});
   await loadDevApps(); renderPurchases();
   await fillInfo(S.purchases.map(a => a.id)); renderPurchaseList();
+}
+function slowNote(L) {
+  const sec = Math.round((Date.now() - (L.yt || Date.now())) / 1000), all = Math.round((Date.now() - (L.t0 || Date.now())) / 1000);
+  const t = all >= 60 ? Math.floor(all / 60) + ' мин ' + (all % 60) + ' с' : all + ' с';
+  return `<div style="color:var(--muted);font-size:12.5px;margin-top:3px">Идёт ${t}${sec >= 20 ? ' · Apple отвечает медленно — это нормально, программа подождёт или пропустит этот год' : ''}</div>`;
 }
 function renderPurchProgress() {
   const L = S.purchasesLoading, box = $('pProg'); if (!L || L.mode !== 'all' || !box) return;
   const pct = Math.round(L.i / L.n * 100);
-  box.innerHTML = `<div class="hcard" style="margin:0 0 12px;padding:14px 16px;box-shadow:none;background:var(--card2)"><div style="display:flex;align-items:center;gap:12px"><span class="spin"></span><div class="grow"><b>Загружаю историю: ${typeof L.year === 'number' ? L.year + ' год' : L.year}</b><div style="color:var(--muted);font-size:13px">${L.i} из ${L.n} лет · найдено ${L.found} ${plural(L.found,'приложение','приложения','приложений')} — их уже можно открыть и скачать</div></div><button class="btn ghost sm" onclick="S.purchasesLoading.stop=true;this.textContent='Останавливаю…'">Остановить</button></div><div class="bar" style="margin-top:10px"><i style="width:${Math.max(3, pct)}%"></i></div></div>`;
+  box.innerHTML = `<div class="hcard" style="margin:0 0 12px;padding:14px 16px;box-shadow:none;background:var(--card2)"><div style="display:flex;align-items:center;gap:12px"><span class="spin"></span><div class="grow"><b>Загружаю историю: ${typeof L.year === 'number' ? L.year + ' год' : L.year}</b><div style="color:var(--muted);font-size:13px">${L.i} из ${L.n} лет · найдено ${L.found} ${plural(L.found,'приложение','приложения','приложений')} — их уже можно открыть и скачать</div>${slowNote(L)}</div><button class="btn ghost sm" onclick="S.purchasesLoading.stop=true;this.textContent='Останавливаю…'">Остановить</button></div><div class="bar" style="margin-top:10px"><i style="width:${Math.max(3, pct)}%"></i></div></div>`;
 }
 async function loadDevApps() {
   const d = readyDevice(); if (!d) { S.devApps = null; return; }

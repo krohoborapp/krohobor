@@ -7,6 +7,7 @@ import (
 	"embed"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"io/fs"
@@ -764,8 +765,13 @@ func (s *Server) handlePurchases(w http.ResponseWriter, r *http.Request) {
 	refresh := r.URL.Query().Get("refresh") == "1"
 	s.authMu.RLock()
 	defer s.authMu.RUnlock()
-	ctx, cancel := s.ctx(r, 10*time.Minute)
+	limit := 10 * time.Minute
+	if len(mode) == 4 {
+		limit = 2 * time.Minute // один год: если Apple молчит, пропускаем его и идём дальше
+	}
+	ctx, cancel := s.ctx(r, limit)
 	defer cancel()
+	started := time.Now()
 	acc := s.tools.AuthInfo(ctx)
 	key := acc.Email + "|" + mode
 	s.purchMu.Lock()
@@ -776,7 +782,11 @@ func (s *Server) handlePurchases(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	apps, err := s.tools.Purchases(ctx, mode)
+	logf("покупки (%s): %.1f с", mode, time.Since(started).Seconds())
 	if err != nil {
+		if ctx.Err() == context.DeadlineExceeded {
+			err = errors.New("Apple не ответила вовремя")
+		}
 		writeErr(w, http.StatusBadGateway, withHint(err.Error()))
 		return
 	}
