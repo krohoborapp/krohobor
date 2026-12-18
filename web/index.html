@@ -1676,7 +1676,7 @@ async function installDriver() {
 }
 async function reloadLists() {
   const b = $('reloadListsBtn'); b.textContent = 'Обновляю…';
-  try { const r = await api('/api/reload-lists', {method:'POST'}); b.textContent = `Каталог: ${r.catalog}, подборка: ${r.list}`; await loadCatalog(); renderCatalog(); } catch (e) { b.textContent = 'Не удалось'; }
+  try { const r = await api('/api/reload-lists', {method:'POST'}); b.textContent = `Каталог: ${r.catalog}, подборка: ${r.list}`; await loadCatalog(); renderAll(); } catch (e) { b.textContent = 'Не удалось'; }
 }
 
 /* ================= карточка приложения: камера подлетает ================= */
