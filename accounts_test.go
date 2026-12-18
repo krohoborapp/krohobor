@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"testing"
@@ -97,5 +98,25 @@ func TestSortPurchasesNewestFirst(t *testing.T) {
 	}
 	if shortDate("Sep 21, 2026") != "21.09.2026" {
 		t.Fatalf("shortDate: %q", shortDate("Sep 21, 2026"))
+	}
+}
+
+func TestSortSavedPurchases(t *testing.T) {
+	in := []byte(`{"mode":"90","saved":5,"apps":[{"id":"1","date":"Sep 21, 2026"},{"id":"3","date":"Dec 10, 2026"},{"id":"2","date":"Oct 02, 2026"}]}`)
+	var out struct {
+		Mode string `json:"mode"`
+		Apps []struct {
+			ID string `json:"id"`
+		} `json:"apps"`
+	}
+	if err := json.Unmarshal(sortSavedPurchases(in), &out); err != nil {
+		t.Fatal(err)
+	}
+	if out.Mode != "90" || len(out.Apps) != 3 || out.Apps[0].ID != "3" || out.Apps[1].ID != "2" || out.Apps[2].ID != "1" {
+		t.Fatalf("плохой порядок: %+v", out)
+	}
+	bad := []byte(`{"apps":[{"id":"1"},{"id":"2","date":"Sep 21, 2026"}]}`)
+	if string(sortSavedPurchases(bad)) != string(bad) {
+		t.Fatal("без дат список не трогаем")
 	}
 }

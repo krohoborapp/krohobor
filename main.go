@@ -1728,5 +1728,47 @@ func (s *Server) handlePurchasesSaved(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Header().Set("Content-Type", "application/json")
-	_, _ = w.Write(data)
+	_, _ = w.Write(sortSavedPurchases(data))
+}
+
+// sortSavedPurchases: сохранённый на диске список мог лечь в старом порядке (старые сверху) —
+// при чтении ставим свежие покупки наверх по датам. Нет дат у всех — отдаём как есть.
+func sortSavedPurchases(data []byte) []byte {
+	var f map[string]json.RawMessage
+	if json.Unmarshal(data, &f) != nil {
+		return data
+	}
+	var apps []json.RawMessage
+	if json.Unmarshal(f["apps"], &apps) != nil || len(apps) < 2 {
+		return data
+	}
+	times := make([]time.Time, len(apps))
+	for i, a := range apps {
+		var d struct {
+			Date string `json:"date"`
+		}
+		if json.Unmarshal(a, &d) != nil {
+			return data
+		}
+		tm, ok := parseAnyDate(d.Date)
+		if !ok {
+			return data
+		}
+		times[i] = tm
+	}
+	idx := make([]int, len(apps))
+	for i := range idx {
+		idx[i] = i
+	}
+	sort.SliceStable(idx, func(a, b int) bool { return times[idx[a]].After(times[idx[b]]) })
+	sorted := make([]json.RawMessage, len(apps))
+	for i, k := range idx {
+		sorted[i] = apps[k]
+	}
+	f["apps"], _ = json.Marshal(sorted)
+	out, err := json.Marshal(f)
+	if err != nil {
+		return data
+	}
+	return out
 }
