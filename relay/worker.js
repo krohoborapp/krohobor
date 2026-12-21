@@ -86,7 +86,10 @@ async function handleReport(request, env) {
     const r = await fetch(`https://api.telegram.org/bot${env.BOT_TOKEN}/sendDocument`, { method: 'POST', body: out });
     tg = await r.json();
   } catch { return json({ ok: false, error: 'Не получилось передать отчёт в Telegram' }, 502); }
-  if (!tg || !tg.ok) return json({ ok: false, error: 'Telegram не принял отчёт' }, 502);
+  if (!tg || !tg.ok) {
+    console.log('sendDocument не прошёл:', JSON.stringify({ description: tg && tg.description, parameters: tg && tg.parameters }));
+    return json({ ok: false, error: 'Telegram не принял отчёт', detail: tg && tg.description }, 502);
+  }
 
   const msgId = tg.result.message_id;
   await env.KV.put('rep:' + no, JSON.stringify({ h: await sha256(secret), msg: msgId, replies: [] }), { expirationTtl: KEEP });
@@ -299,6 +302,30 @@ async function handleReplies(request, env) {
   return json({ ok: true, replies });
 }
 
+// Диагностика: /diag?key=<HOOK_SECRET> показывает, видит ли бот группу и какие у него права (ключ бота не показывается).
+async function handleDiag(url, env) {
+  if (!same(url.searchParams.get('key') || '', env.HOOK_SECRET || '')) return new Response('no', { status: 403 });
+  const out = [];
+  const me = await tg(env, 'getMe', {});
+  out.push('Бот: ' + (me.ok ? '@' + me.result.username : 'не отвечает — ' + me.description));
+  out.push('Номер группы в настройках: ' + (env.REPORT_CHAT || 'НЕ ЗАДАН'));
+  const chat = await tg(env, 'getChat', { chat_id: env.REPORT_CHAT });
+  if (chat.ok) {
+    out.push('Группа найдена: «' + chat.result.title + '», тип: ' + chat.result.type + ', номер: ' + chat.result.id);
+    if (String(chat.result.id) !== String(env.REPORT_CHAT)) out.push('⚠️ Номер группы изменился. Новый номер: ' + chat.result.id);
+  } else {
+    out.push('Группа не найдена: ' + chat.description);
+    if (chat.parameters && chat.parameters.migrate_to_chat_id) out.push('⚠️ Группа стала супергруппой. Новый номер: ' + chat.parameters.migrate_to_chat_id + ' — замени им секрет REPORT_CHAT в Cloudflare.');
+  }
+  if (me.ok) {
+    const mem = await tg(env, 'getChatMember', { chat_id: (chat.parameters && chat.parameters.migrate_to_chat_id) || env.REPORT_CHAT, user_id: me.result.id });
+    out.push('Бот в группе: ' + (mem.ok ? mem.result.status : 'нет данных — ' + mem.description));
+  }
+  const wh = await tg(env, 'getWebhookInfo', {});
+  if (wh.ok) out.push('Вебхук: ' + (wh.result.url ? 'подключён' : 'НЕ подключён') + (wh.result.last_error_message ? '; последняя ошибка: ' + wh.result.last_error_message : ''));
+  return new Response(out.join('\n'), { headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' } });
+}
+
 // Один раз открыть /setup?key=<HOOK_SECRET> — и бот начнёт присылать сюда ответы из группы.
 async function handleSetup(url, env) {
   if (!same(url.searchParams.get('key') || '', env.HOOK_SECRET || '')) return new Response('no', { status: 403 });
@@ -320,6 +347,7 @@ export default {
       if (request.method === 'POST' && url.pathname === '/hook') return await handleHook(request, env);
       if (request.method === 'POST' && url.pathname === '/replies') return await handleReplies(request, env);
       if (request.method === 'GET' && url.pathname === '/setup') return await handleSetup(url, env);
+      if (request.method === 'GET' && url.pathname === '/diag') return await handleDiag(url, env);
       if (request.method === 'GET' && url.pathname === '/send') return new Response(SEND_PAGE, { headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'x-frame-options': 'DENY' } });
       if (request.method === 'POST' && url.pathname === '/answer') return await handleAnswer(request, env);
       if (url.pathname === '/') return new Response('Дима Крохобор: посредник работает.', { headers: { 'content-type': 'text/plain; charset=utf-8' } });

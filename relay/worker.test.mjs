@@ -202,3 +202,19 @@ test('повторная пачка: тем, кому уже отвечали, �
   assert.equal(r1.status, 409); assert.equal((await r1.json()).already, true);
   assert.equal((await post({ key: env.HOOK_SECRET, no: b.no, text: 'ещё', force: true })).status, 200);
 });
+
+test('/diag: только по ключу, показывает группу и права бота, токен не светится', async () => {
+  const env = mkEnv();
+  const old = globalThis.fetch;
+  globalThis.fetch = async (u) => {
+    if (u.endsWith('/getMe')) return new Response(JSON.stringify({ ok: true, result: { id: 5, username: 'bot_x' } }));
+    if (u.endsWith('/getChat')) return new Response(JSON.stringify({ ok: false, description: 'group chat was upgraded to a supergroup chat', parameters: { migrate_to_chat_id: -100777 } }));
+    if (u.endsWith('/getChatMember')) return new Response(JSON.stringify({ ok: true, result: { status: 'administrator' } }));
+    return new Response(JSON.stringify({ ok: true, result: { url: 'https://w.dev/hook' } }));
+  };
+  assert.equal((await worker.fetch(new Request('https://w.dev/diag?key=x'), env)).status, 403);
+  const txt = await (await worker.fetch(new Request('https://w.dev/diag?key=' + env.HOOK_SECRET), env)).text();
+  globalThis.fetch = old;
+  assert.ok(txt.includes('@bot_x') && txt.includes('-100777') && txt.includes('administrator'));
+  assert.ok(!txt.includes('SECRETTOKEN'));
+});
