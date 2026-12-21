@@ -261,6 +261,10 @@ async function handleHook(request, env) {
   let up;
   try { up = await request.json(); } catch { return new Response('ok'); }
   const m = up && up.message;
+  // запоминаем, из какой группы бот видел последнее чужое сообщение (для /diag: вдруг номер группы в настройках неверный)
+  if (m && m.chat && String(m.chat.id) !== String(env.REPORT_CHAT)) {
+    try { await env.KV.put('lastchat', JSON.stringify({ id: m.chat.id, title: m.chat.title || '', type: m.chat.type || '' }), { expirationTtl: 7 * DAY }); } catch {}
+  }
   if (m && !m.reply_to_message && String(m.chat && m.chat.id) === String(env.REPORT_CHAT) && !(m.from && m.from.is_bot)) {
     await handleBatchFromGroup(m, env);
     return new Response('ok');
@@ -321,6 +325,10 @@ async function handleDiag(url, env) {
     const mem = await tg(env, 'getChatMember', { chat_id: (chat.parameters && chat.parameters.migrate_to_chat_id) || env.REPORT_CHAT, user_id: me.result.id });
     out.push('Бот в группе: ' + (mem.ok ? mem.result.status : 'нет данных — ' + mem.description));
   }
+  try {
+    const lc = JSON.parse(await env.KV.get('lastchat') || 'null');
+    if (lc) out.push('Бот недавно получал сообщения из другой группы: «' + lc.title + '», номер: ' + lc.id + ' (' + lc.type + '). Если отчёты должны идти именно туда, впиши этот номер в REPORT_CHAT.');
+  } catch {}
   const wh = await tg(env, 'getWebhookInfo', {});
   if (wh.ok) out.push('Вебхук: ' + (wh.result.url ? 'подключён' : 'НЕ подключён') + (wh.result.last_error_message ? '; последняя ошибка: ' + wh.result.last_error_message : ''));
   return new Response(out.join('\n'), { headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' } });
