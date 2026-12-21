@@ -16,6 +16,9 @@ globalThis.fetch = async (u, init) => {
   sentToTg.push({ u, init });
   if (u.endsWith('/sendMessage')) return new Response(JSON.stringify({ ok: true, result: { message_id: 1500 + sentToTg.length } }));
   if (u.endsWith('/sendDocument')) return new Response(JSON.stringify({ ok: true, result: { message_id: 777 } }));
+  if (u.endsWith('/getChatMember')) { const b = JSON.parse(init.body); return new Response(JSON.stringify({ ok: true, result: { status: b.user_id === 42 ? 'creator' : 'member' } })); }
+  if (u.endsWith('/getFile')) return new Response(JSON.stringify({ ok: true, result: { file_path: 'docs/a.txt' } }));
+  if (u.includes('/file/bot')) return new Response(globalThis.__fileText || '');
   if (u.endsWith('/setWebhook')) return new Response(JSON.stringify({ ok: true }));
   return new Response('{}');
 };
@@ -151,4 +154,28 @@ test('/send отдаёт страницу', async () => {
   assert.equal(res.status, 200);
   const html = await res.text();
   assert.ok(html.includes('Отправка ответов') && html.includes('const parseBatch'));
+});
+
+test('пачка прямо в группе: админ — отправляется, обычный участник — нет, файл .txt тоже работает', async () => {
+  const env = mkEnv();
+  const a = await (await sendReport(env, secret, '2.2.2.2')).json();
+  const b = await (await sendReport(env, 'b'.repeat(48), '3.3.3.3')).json();
+  const batch = `№${a.no}\nОтвет первому\n\n№${b.no}\nОтвет второму\n\n№99999\nНесуществующий`;
+  const mk = (from, extra) => ({ message_id: 2000, chat: { id: -100500 }, from: { id: from }, ...extra });
+  // обычный участник
+  sentToTg = [];
+  await hook(env, mk(7, { text: batch }));
+  assert.equal((await replies(env, [{ no: a.no, secret, after: 0 }])).replies.length, 0);
+  // админ, текстом
+  sentToTg = [];
+  await hook(env, mk(42, { text: batch }));
+  assert.equal((await replies(env, [{ no: a.no, secret, after: 0 }])).replies[0].text, 'Ответ первому');
+  assert.equal((await replies(env, [{ no: b.no, secret: 'b'.repeat(48), after: 0 }])).replies[0].text, 'Ответ второму');
+  const last = JSON.parse(sentToTg[sentToTg.length - 1].init.body);
+  assert.ok(last.text.includes('Отправлено ответов: 2') && last.text.includes('99999'));
+  // админ, файлом
+  globalThis.__fileText = `№${a.no}\nИз файла`;
+  await hook(env, mk(42, { document: { file_id: 'f', file_size: 50 } }));
+  const all = (await replies(env, [{ no: a.no, secret, after: 0 }])).replies;
+  assert.equal(all[all.length - 1].text, 'Из файла');
 });

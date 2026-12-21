@@ -116,8 +116,14 @@ async function handleAnswer(request, env) {
   const no = String(b.no || '');
   const text = String(b.text || '').trim().slice(0, MAX_REPLY);
   if (!validNo(no) || !text) return json({ ok: false, error: 'Нет номера отчёта или текста' }, 400);
+  const res = await deliverAnswer(env, no, text);
+  return json(res, res.status || 200);
+}
+
+// Кладёт ответ в отчёт (человек получит его в программе) и дублирует в группу ответом под отчётом.
+async function deliverAnswer(env, no, text) {
   const raw = await env.KV.get('rep:' + no);
-  if (!raw) return json({ ok: false, error: 'Отчёта №' + no + ' нет (удалён или номер неверный)' }, 404);
+  if (!raw) return { ok: false, status: 404, error: 'Отчёта №' + no + ' нет (удалён или номер неверный)' };
   const rep = JSON.parse(raw);
 
   let id = 0, warn = '';
@@ -129,13 +135,52 @@ async function handleAnswer(request, env) {
     const t = await r.json();
     if (t && t.ok) id = t.result.message_id; else warn = 'в группу не записалось';
   } catch { warn = 'в группу не записалось'; }
-  if (!id) id = rep.replies.reduce((m, r) => Math.max(m, r.id), 0) + 1; // человек получит ответ и без записи в группу
+  if (!id) id = rep.replies.reduce((m, r) => Math.max(m, r.id), 0) + 1;
 
   rep.replies.push({ id, text, ts: Math.floor(Date.now() / 1000) });
   rep.replies = rep.replies.slice(-20);
   await env.KV.put('rep:' + no, JSON.stringify(rep), { expirationTtl: KEEP });
   await env.KV.put('msg:' + id, no, { expirationTtl: KEEP });
-  return json({ ok: true, warn });
+  return { ok: true, warn };
+}
+
+// Пачка ответов, брошенная прямо в группу (текстом или файлом .txt) администратором группы.
+async function tg(env, method, body) {
+  const r = await fetch(`https://api.telegram.org/bot${env.BOT_TOKEN}/${method}`, {
+    method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body),
+  });
+  return r.json();
+}
+async function isGroupAdmin(env, userId) {
+  try {
+    const r = await tg(env, 'getChatMember', { chat_id: env.REPORT_CHAT, user_id: userId });
+    return !!(r && r.ok && ['creator', 'administrator'].includes(r.result.status));
+  } catch { return false; }
+}
+async function batchText(env, m) {
+  let text = (m.text || m.caption || '');
+  if (m.document && m.document.file_id && (m.document.file_size || 0) <= 1024 * 1024) {
+    try {
+      const f = await tg(env, 'getFile', { file_id: m.document.file_id });
+      if (f && f.ok) {
+        const r = await fetch(`https://api.telegram.org/file/bot${env.BOT_TOKEN}/${f.result.file_path}`);
+        text = (text ? text + '\n' : '') + await r.text();
+      }
+    } catch {}
+  }
+  return text;
+}
+async function handleBatchFromGroup(m, env) {
+  const text = await batchText(env, m);
+  const items = parseBatch(text);
+  if (!items.length || !m.from || !(await isGroupAdmin(env, m.from.id))) return;
+  const ok = [], bad = [];
+  for (const it of items.slice(0, 40)) {
+    const r = await deliverAnswer(env, it.no, it.text.slice(0, MAX_REPLY));
+    (r.ok ? ok : bad).push(it.no + (r.ok ? '' : ' (' + (r.status === 404 ? 'нет такого отчёта' : r.error) + ')'));
+  }
+  const msg = '✅ Отправлено ответов: ' + ok.length + (bad.length ? '\n⚠️ Не отправлены: ' + bad.join(', ') : '');
+  await tg(env, 'sendMessage', { chat_id: env.REPORT_CHAT, text: msg, reply_to_message_id: m.message_id, allow_sending_without_reply: true });
 }
 
 const SEND_PAGE = `<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
@@ -201,6 +246,10 @@ async function handleHook(request, env) {
   let up;
   try { up = await request.json(); } catch { return new Response('ok'); }
   const m = up && up.message;
+  if (m && !m.reply_to_message && String(m.chat && m.chat.id) === String(env.REPORT_CHAT) && !(m.from && m.from.is_bot)) {
+    await handleBatchFromGroup(m, env);
+    return new Response('ok');
+  }
   if (!m || !m.reply_to_message || String(m.chat && m.chat.id) !== String(env.REPORT_CHAT)) return new Response('ok');
   const text = (m.text || m.caption || '').trim();
   if (!text) return new Response('ok');
