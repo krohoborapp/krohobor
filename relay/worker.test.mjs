@@ -174,8 +174,31 @@ test('пачка прямо в группе: админ — отправляет
   const last = JSON.parse(sentToTg[sentToTg.length - 1].init.body);
   assert.ok(last.text.includes('Отправлено ответов: 2') && last.text.includes('99999'));
   // админ, файлом
-  globalThis.__fileText = `№${a.no}\nИз файла`;
+  const c = await (await sendReport(env, 'd'.repeat(48), '6.6.6.6')).json();
+  globalThis.__fileText = `№${c.no}\nИз файла`;
   await hook(env, mk(42, { document: { file_id: 'f', file_size: 50 } }));
-  const all = (await replies(env, [{ no: a.no, secret, after: 0 }])).replies;
-  assert.equal(all[all.length - 1].text, 'Из файла');
+  assert.equal((await replies(env, [{ no: c.no, secret: 'd'.repeat(48), after: 0 }])).replies[0].text, 'Из файла');
+});
+
+test('повторная пачка: тем, кому уже отвечали, второй ответ не уходит', async () => {
+  const env = mkEnv();
+  const a = await (await sendReport(env, secret, '4.4.4.4')).json();
+  const b = await (await sendReport(env, 'c'.repeat(48), '5.5.5.5')).json();
+  const mk = text => ({ message_id: 3000, chat: { id: -100500 }, from: { id: 42 }, text });
+  // на «a» уже ответили вручную через «Ответить»
+  await hook(env, { message_id: 2900, chat: { id: -100500 }, text: 'Вручную', reply_to_message: { message_id: 777 } });
+  const batch = `№${a.no}\nПачкой\n\n№${b.no}\nПачкой\n\n№${b.no}\nДубль в той же пачке`;
+  sentToTg = [];
+  await hook(env, mk(batch));
+  assert.equal((await replies(env, [{ no: a.no, secret, after: 0 }])).replies.length, 1);
+  assert.equal((await replies(env, [{ no: b.no, secret: 'c'.repeat(48), after: 0 }])).replies.length, 1);
+  assert.ok(JSON.parse(sentToTg[sentToTg.length - 1].init.body).text.includes('уже отвечали'));
+  // та же пачка второй раз — ничего нового
+  await hook(env, mk(batch));
+  assert.equal((await replies(env, [{ no: b.no, secret: 'c'.repeat(48), after: 0 }])).replies.length, 1);
+  // со страницы /send можно отправить повторно только явно
+  const post = body => worker.fetch(new Request('https://w.dev/answer', { method: 'POST', body: JSON.stringify(body) }), env);
+  const r1 = await post({ key: env.HOOK_SECRET, no: b.no, text: 'ещё' });
+  assert.equal(r1.status, 409); assert.equal((await r1.json()).already, true);
+  assert.equal((await post({ key: env.HOOK_SECRET, no: b.no, text: 'ещё', force: true })).status, 200);
 });

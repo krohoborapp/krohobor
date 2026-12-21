@@ -116,15 +116,17 @@ async function handleAnswer(request, env) {
   const no = String(b.no || '');
   const text = String(b.text || '').trim().slice(0, MAX_REPLY);
   if (!validNo(no) || !text) return json({ ok: false, error: 'Нет номера отчёта или текста' }, 400);
-  const res = await deliverAnswer(env, no, text);
+  const res = await deliverAnswer(env, no, text, !b.force);
   return json(res, res.status || 200);
 }
 
 // Кладёт ответ в отчёт (человек получит его в программе) и дублирует в группу ответом под отчётом.
-async function deliverAnswer(env, no, text) {
+async function deliverAnswer(env, no, text, skipAnswered) {
   const raw = await env.KV.get('rep:' + no);
   if (!raw) return { ok: false, status: 404, error: 'Отчёта №' + no + ' нет (удалён или номер неверный)' };
   const rep = JSON.parse(raw);
+  // уже отвечали (ответом из группы или раньше этой пачкой) — второй раз человеку не шлём
+  if (skipAnswered && rep.replies.length) return { ok: false, status: 409, already: true, error: 'Уже отвечали на этот отчёт' };
 
   let id = 0, warn = '';
   try {
@@ -174,12 +176,18 @@ async function handleBatchFromGroup(m, env) {
   const text = await batchText(env, m);
   const items = parseBatch(text);
   if (!items.length || !m.from || !(await isGroupAdmin(env, m.from.id))) return;
-  const ok = [], bad = [];
+  const ok = [], bad = [], skipped = [], seen = new Set();
   for (const it of items.slice(0, 40)) {
-    const r = await deliverAnswer(env, it.no, it.text.slice(0, MAX_REPLY));
-    (r.ok ? ok : bad).push(it.no + (r.ok ? '' : ' (' + (r.status === 404 ? 'нет такого отчёта' : r.error) + ')'));
+    if (seen.has(it.no)) { skipped.push(it.no); continue; } // тот же номер дважды в одной пачке
+    seen.add(it.no);
+    const r = await deliverAnswer(env, it.no, it.text.slice(0, MAX_REPLY), true);
+    if (r.ok) ok.push(it.no);
+    else if (r.already) skipped.push(it.no);
+    else bad.push(it.no + ' (' + (r.status === 404 ? 'нет такого отчёта' : r.error) + ')');
   }
-  const msg = '✅ Отправлено ответов: ' + ok.length + (bad.length ? '\n⚠️ Не отправлены: ' + bad.join(', ') : '');
+  const msg = '✅ Отправлено ответов: ' + ok.length
+    + (skipped.length ? '\n↩️ Пропущены, уже отвечали: ' + skipped.join(', ') : '')
+    + (bad.length ? '\n⚠️ Не отправлены: ' + bad.join(', ') : '');
   await tg(env, 'sendMessage', { chat_id: env.REPORT_CHAT, text: msg, reply_to_message_id: m.message_id, allow_sending_without_reply: true });
 }
 
@@ -210,8 +218,12 @@ async function send(c) {
   try { localStorage.setItem('sendKey', key); } catch (e) {}
   c.btn.disabled = true; c.st.textContent = 'Отправляю…';
   try {
-    const r = await fetch('/answer', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ key, no: c.no, text: c.ta.value }) });
-    const j = await r.json();
+    let r = await fetch('/answer', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ key, no: c.no, text: c.ta.value }) });
+    let j = await r.json();
+    if (j.already && confirm('На отчёт №' + c.no + ' уже отвечали. Отправить ещё один ответ?')) {
+      r = await fetch('/answer', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ key, no: c.no, text: c.ta.value, force: true }) });
+      j = await r.json();
+    }
     if (j.ok) { c.done = true; c.el.className = 'card ok'; c.st.textContent = '✓ Отправлено' + (j.warn ? ' (' + j.warn + ')' : ''); c.chk.checked = false; c.chk.disabled = true; c.ta.disabled = true; mark(); return true; }
     c.el.className = 'card err'; c.st.textContent = '✗ ' + (j.error || 'Не вышло');
   } catch (e) { c.el.className = 'card err'; c.st.textContent = '✗ Нет связи'; }
