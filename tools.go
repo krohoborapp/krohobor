@@ -76,6 +76,7 @@ func findTool(dir, prefix string) string {
 	if err != nil {
 		return ""
 	}
+	best := ""
 	for _, e := range entries {
 		if e.IsDir() {
 			continue
@@ -87,9 +88,54 @@ func findTool(dir, prefix string) string {
 		if runtime.GOOS == "windows" && !strings.HasSuffix(strings.ToLower(name), ".exe") {
 			continue
 		}
-		return filepath.Join(dir, name)
+		if regexpOld.MatchString(name) { // отодвинутые при обновлении файлы (*.old) не берём
+			continue
+		}
+		// после обновления внутри программы в папке могут лежать две версии (ipatool-cpp-1.3.7… и 1.3.8…): берём самую новую
+		if best == "" || fileVerLess(best, name) {
+			best = name
+		}
 	}
-	return ""
+	if best == "" {
+		return ""
+	}
+	return filepath.Join(dir, best)
+}
+
+// pruneOldTools удаляет старые версии утилиты (ipatool-cpp-1.3.7…), если рядом лежит более новая.
+func pruneOldTools(dir, prefix string) {
+	keep := findTool(dir, prefix)
+	if keep == "" {
+		return
+	}
+	entries, _ := os.ReadDir(dir)
+	for _, e := range entries {
+		n := e.Name()
+		if e.IsDir() || !strings.HasPrefix(n, prefix) || regexpOld.MatchString(n) || filepath.Join(dir, n) == keep {
+			continue
+		}
+		if runtime.GOOS == "windows" && !strings.HasSuffix(strings.ToLower(n), ".exe") {
+			continue
+		}
+		_ = os.Remove(filepath.Join(dir, n))
+	}
+}
+
+var digitsRe = regexp.MustCompile(`\d+`)
+
+// fileVerLess: a «старше» b по числам в имени файла (1.3.7 < 1.3.8 < 1.3.10).
+func fileVerLess(a, b string) bool {
+	x, y := digitsRe.FindAllString(a, -1), digitsRe.FindAllString(b, -1)
+	for i := 0; i < len(x) && i < len(y); i++ {
+		n, m := strings.TrimLeft(x[i], "0"), strings.TrimLeft(y[i], "0")
+		if len(n) != len(m) {
+			return len(n) < len(m)
+		}
+		if n != m {
+			return n < m
+		}
+	}
+	return len(x) < len(y)
 }
 
 func LoadTools(baseDir string) (*Tools, error) {
