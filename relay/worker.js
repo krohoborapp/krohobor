@@ -6,6 +6,8 @@
 // Что нужно задать в Cloudflare (подробно — в relay/ИНСТРУКЦИЯ.md):
 //   KV-хранилище с именем привязки KV
 //   секреты: BOT_TOKEN (ключ бота), REPORT_CHAT (номер группы), HOOK_SECRET (длинная случайная строка)
+// 4) Страница /send: автор вставляет сюда пачку готовых ответов («№12345 … ответ …»), проверяет и отправляет
+//    каждый одним нажатием — ответ уходит человеку в программу и записывается в группу под его отчётом.
 
 const DAY = 86400;
 const KEEP = 90 * DAY;            // сколько хранить отчёт и ответы
@@ -93,6 +95,104 @@ async function handleReport(request, env) {
   return json({ ok: true, no });
 }
 
+
+// Разбор пачки ответов: заголовок «№12345» (или «Отчёт №12345», «#12345», «report-12345.txt») и текст ответа под ним.
+export function parseBatch(text) {
+  const head = /^[\s>*#_`-]*(?:отч[её]т\s*)?(?:№|n°|#|report[-_ ]?)\s*(\d{5,8})(?:\.txt)?(?:[\s*_`]*[:：—–-]\s*(.*)|[\s*_`]*(?:[(\[].*)?)$/i;
+  const items = []; let cur = null;
+  for (const line of String(text || '').replace(/\r/g, '').split('\n')) {
+    const m = head.exec(line);
+    if (m) { cur = { no: m[1], text: (m[2] || '').trim() }; items.push(cur); continue; }
+    if (cur) cur.text += (cur.text ? '\n' : '') + line;
+  }
+  return items.map(i => ({ no: i.no, text: i.text.trim() })).filter(i => i.text);
+}
+
+// Автор отправляет ответ на отчёт со страницы /send: он попадает в программу и дублируется в группу под отчётом.
+async function handleAnswer(request, env) {
+  let b;
+  try { b = await request.json(); } catch { return json({ ok: false, error: 'Не разобрал запрос' }, 400); }
+  if (!same(String(b.key || ''), env.HOOK_SECRET || '')) return json({ ok: false, error: 'Неверный ключ' }, 403);
+  const no = String(b.no || '');
+  const text = String(b.text || '').trim().slice(0, MAX_REPLY);
+  if (!validNo(no) || !text) return json({ ok: false, error: 'Нет номера отчёта или текста' }, 400);
+  const raw = await env.KV.get('rep:' + no);
+  if (!raw) return json({ ok: false, error: 'Отчёта №' + no + ' нет (удалён или номер неверный)' }, 404);
+  const rep = JSON.parse(raw);
+
+  let id = 0, warn = '';
+  try {
+    const r = await fetch(`https://api.telegram.org/bot${env.BOT_TOKEN}/sendMessage`, {
+      method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ chat_id: env.REPORT_CHAT, text, reply_to_message_id: rep.msg, allow_sending_without_reply: true }),
+    });
+    const t = await r.json();
+    if (t && t.ok) id = t.result.message_id; else warn = 'в группу не записалось';
+  } catch { warn = 'в группу не записалось'; }
+  if (!id) id = rep.replies.reduce((m, r) => Math.max(m, r.id), 0) + 1; // человек получит ответ и без записи в группу
+
+  rep.replies.push({ id, text, ts: Math.floor(Date.now() / 1000) });
+  rep.replies = rep.replies.slice(-20);
+  await env.KV.put('rep:' + no, JSON.stringify(rep), { expirationTtl: KEEP });
+  await env.KV.put('msg:' + id, no, { expirationTtl: KEEP });
+  return json({ ok: true, warn });
+}
+
+const SEND_PAGE = `<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Ответы на отчёты</title><style>
+body{font:15px/1.45 system-ui,sans-serif;background:#16161a;color:#eee;margin:0;padding:18px;max-width:900px;margin:auto}
+h1{font-size:20px} textarea,input{width:100%;box-sizing:border-box;background:#222228;color:#eee;border:1px solid #444;border-radius:8px;padding:9px;font:inherit}
+textarea{min-height:90px} button{background:#f2c230;color:#111;border:0;border-radius:8px;padding:9px 14px;font-weight:700;cursor:pointer}
+button.g{background:#333;color:#eee} button:disabled{opacity:.45;cursor:default}
+.card{background:#202026;border:1px solid #3a3a42;border-radius:12px;padding:12px;margin:12px 0}.card.ok{border-color:#3fa764}.card.err{border-color:#d9534f}
+.row{display:flex;gap:10px;align-items:center;margin-top:8px;flex-wrap:wrap}.st{font-size:13px;color:#aaa}.no{font-weight:700}
+</style></head><body>
+<h1>Отправка ответов на отчёты</h1>
+<p class="st">1) Вставь ключ (один раз, он запомнится в этом браузере). 2) Вставь всё, что ответил Gemini, в формате «№12345», а под номером ответ. 3) Проверь карточки, поправь текст и отправь.</p>
+<input id="key" type="password" placeholder="Ключ (HOOK_SECRET)" autocomplete="off">
+<p><textarea id="src" style="min-height:160px" placeholder="№12345&#10;Выйди из аккаунта и войди заново.&#10;&#10;№12346&#10;..."></textarea></p>
+<div class="row"><button id="parse">Разобрать</button><button id="all" class="g" disabled>Отправить все отмеченные</button><span class="st" id="sum"></span></div>
+<div id="list"></div>
+<script>
+const parseBatch = ${parseBatch.toString()};
+const $ = id => document.getElementById(id);
+try { $('key').value = localStorage.getItem('sendKey') || ''; } catch (e) {}
+const cards = [];
+function mark() { const n = cards.filter(c => !c.done && c.chk.checked).length; $('all').disabled = !n; $('sum').textContent = cards.length ? ('Всего: ' + cards.length + ', отправлено: ' + cards.filter(c => c.done).length) : ''; }
+async function send(c) {
+  if (c.done) return true;
+  const key = $('key').value.trim(); if (!key) { alert('Вставь ключ'); return false; }
+  try { localStorage.setItem('sendKey', key); } catch (e) {}
+  c.btn.disabled = true; c.st.textContent = 'Отправляю…';
+  try {
+    const r = await fetch('/answer', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ key, no: c.no, text: c.ta.value }) });
+    const j = await r.json();
+    if (j.ok) { c.done = true; c.el.className = 'card ok'; c.st.textContent = '✓ Отправлено' + (j.warn ? ' (' + j.warn + ')' : ''); c.chk.checked = false; c.chk.disabled = true; c.ta.disabled = true; mark(); return true; }
+    c.el.className = 'card err'; c.st.textContent = '✗ ' + (j.error || 'Не вышло');
+  } catch (e) { c.el.className = 'card err'; c.st.textContent = '✗ Нет связи'; }
+  c.btn.disabled = false; mark(); return false;
+}
+$('parse').onclick = () => {
+  const items = parseBatch($('src').value); $('list').textContent = ''; cards.length = 0;
+  if (!items.length) { $('list').textContent = 'Не нашёл ни одного ответа. Каждый ответ должен начинаться со строки «№12345».'; mark(); return; }
+  for (const it of items) {
+    const el = document.createElement('div'); el.className = 'card';
+    const head = document.createElement('div'); head.className = 'row';
+    const chk = document.createElement('input'); chk.type = 'checkbox'; chk.checked = true; chk.style.width = 'auto'; chk.onchange = mark;
+    const no = document.createElement('span'); no.className = 'no'; no.textContent = 'Отчёт №' + it.no;
+    const st = document.createElement('span'); st.className = 'st';
+    head.append(chk, no, st);
+    const ta = document.createElement('textarea'); ta.value = it.text;
+    const row = document.createElement('div'); row.className = 'row';
+    const btn = document.createElement('button'); btn.textContent = 'Отправить';
+    row.append(btn); el.append(head, ta, row); $('list').append(el);
+    const c = { no: it.no, el, chk, st, ta, btn, done: false }; cards.push(c); btn.onclick = () => send(c);
+  }
+  mark();
+};
+$('all').onclick = async () => { $('all').disabled = true; for (const c of cards) if (!c.done && c.chk.checked) await send(c); mark(); };
+</script></body></html>`;
+
 // Telegram присылает сюда каждое сообщение в группе. Нас интересуют только ответы (Reply) на отчёты.
 async function handleHook(request, env) {
   if (!same(request.headers.get('x-telegram-bot-api-secret-token') || '', env.HOOK_SECRET || '')) {
@@ -159,6 +259,8 @@ export default {
       if (request.method === 'POST' && url.pathname === '/hook') return await handleHook(request, env);
       if (request.method === 'POST' && url.pathname === '/replies') return await handleReplies(request, env);
       if (request.method === 'GET' && url.pathname === '/setup') return await handleSetup(url, env);
+      if (request.method === 'GET' && url.pathname === '/send') return new Response(SEND_PAGE, { headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'x-frame-options': 'DENY' } });
+      if (request.method === 'POST' && url.pathname === '/answer') return await handleAnswer(request, env);
       if (url.pathname === '/') return new Response('Дима Крохобор: посредник работает.', { headers: { 'content-type': 'text/plain; charset=utf-8' } });
     } catch (e) {
       return json({ ok: false, error: 'Сбой посредника' }, 500);

@@ -1,7 +1,7 @@
 // Запуск: node --test relay/worker.test.mjs
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import worker from './worker.js';
+import worker, { parseBatch } from './worker.js';
 import { gzipSync } from 'node:zlib';
 
 function kv() {
@@ -14,6 +14,7 @@ const secret = 'a'.repeat(48);
 let sentToTg = [];
 globalThis.fetch = async (u, init) => {
   sentToTg.push({ u, init });
+  if (u.endsWith('/sendMessage')) return new Response(JSON.stringify({ ok: true, result: { message_id: 1500 + sentToTg.length } }));
   if (u.endsWith('/sendDocument')) return new Response(JSON.stringify({ ok: true, result: { message_id: 777 } }));
   if (u.endsWith('/setWebhook')) return new Response(JSON.stringify({ ok: true }));
   return new Response('{}');
@@ -104,4 +105,50 @@ test('«бомба» и битый архив отклоняются', async () 
     const res = await worker.fetch(new Request('https://w.dev/report', { method: 'POST', body: f, headers: { 'cf-connecting-ip': ip } }), env);
     assert.equal(res.status, 400);
   }
+});
+
+test('parseBatch: разные заголовки, текст под ними, пустые пропускаются', () => {
+  const src = `Вот ответы:\n\n**№12345**\nВыйди и войди заново.\nПотом повтори.\n\n### Отчёт №12346 (Windows)\nПерезагрузи компьютер.\n\nreport-12347.txt\n\n#12348: Короткий ответ в одной строке\n№12349 — Ещё один`;
+  const r = parseBatch(src);
+  assert.deepEqual(r.map(x => x.no), ['12345', '12346', '12348', '12349']);
+  assert.equal(r[0].text, 'Выйди и войди заново.\nПотом повтори.');
+  assert.equal(r[1].text, 'Перезагрузи компьютер.');
+  assert.equal(r[2].text, 'Короткий ответ в одной строке');
+});
+
+test('/answer: нужен ключ; ответ уходит в программу и в группу под отчётом', async () => {
+  const env = mkEnv(); sentToTg = [];
+  const r = await (await sendReport(env)).json();
+  const post = (b) => worker.fetch(new Request('https://w.dev/answer', { method: 'POST', body: JSON.stringify(b) }), env);
+  assert.equal((await post({ key: 'нет', no: r.no, text: 'x' })).status, 403);
+  assert.equal((await post({ key: env.HOOK_SECRET, no: '99999', text: 'x' })).status, 404);
+  assert.equal((await post({ key: env.HOOK_SECRET, no: r.no, text: '   ' })).status, 400);
+  sentToTg = [];
+  const ok = await (await post({ key: env.HOOK_SECRET, no: r.no, text: 'Выйди и войди заново' })).json();
+  assert.equal(ok.ok, true);
+  const sent = JSON.parse(sentToTg[0].init.body);
+  assert.ok(sentToTg[0].u.endsWith('/sendMessage'));
+  assert.equal(sent.reply_to_message_id, 777);
+  assert.equal(sent.chat_id, '-100500');
+  const got = await replies(env, [{ no: r.no, secret, after: 0 }]);
+  assert.equal(got.replies.length, 1);
+  assert.equal(got.replies[0].text, 'Выйди и войди заново');
+});
+
+test('/answer: если группа не приняла сообщение, человек всё равно получает ответ', async () => {
+  const env = mkEnv();
+  const r = await (await sendReport(env)).json();
+  const old = globalThis.fetch;
+  globalThis.fetch = async () => { throw new Error('net'); };
+  const res = await (await worker.fetch(new Request('https://w.dev/answer', { method: 'POST', body: JSON.stringify({ key: env.HOOK_SECRET, no: r.no, text: 'Ответ' }) }), env)).json();
+  globalThis.fetch = old;
+  assert.equal(res.ok, true); assert.ok(res.warn);
+  assert.equal((await replies(env, [{ no: r.no, secret, after: 0 }])).replies[0].text, 'Ответ');
+});
+
+test('/send отдаёт страницу', async () => {
+  const res = await worker.fetch(new Request('https://w.dev/send'), mkEnv());
+  assert.equal(res.status, 200);
+  const html = await res.text();
+  assert.ok(html.includes('Отправка ответов') && html.includes('const parseBatch'));
 });
