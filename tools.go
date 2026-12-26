@@ -433,7 +433,9 @@ func (t *Tools) Login(ctx context.Context, email, password, code string) LoginRe
 		out = o
 	}
 	// Успех проверяем не по коду выхода, а по факту: ipatool видит вошедший аккаунт.
-	if acc := t.AuthInfo(ctx); acc.LoggedIn && strings.EqualFold(acc.Email, email) {
+	// Apple может вернуть основной адрес вместо введённого (дополнительный адрес того же Apple ID) —
+	// тогда верим ответу самого ipatool о входе: в нём success=true.
+	if acc := t.AuthInfo(ctx); acc.LoggedIn && (strings.EqualFold(acc.Email, email) || reLoginSuccess.MatchString(out)) {
 		// Маркер успешного входа — как в IPA_Downloader, чтобы обе программы видели один аккаунт.
 		_ = os.MkdirAll(ipatoolHome(), 0o700)
 		_ = os.WriteFile(filepath.Join(ipatoolHome(), "login"), nil, 0o600)
