@@ -224,7 +224,7 @@ type hint struct {
 	text string
 }
 
-var badLoginRe = regexp.MustCompile(`(?i)forget your password|incorrect.*password|invalid credentials|bad login`)
+var badLoginRe = regexp.MustCompile(`(?i)forget your password|incorrect.*password|invalid credentials|bad login|something went wrong`)
 
 var hints = []hint{
 	{regexp.MustCompile(`(?i)ssl connect error|SAP signer|schannel|certificate verify|handshake|ssl peer certificate|remote key was not ok`), "Не получилось защищённо соединиться с Apple. Это не про пароль. Проверь дату и время на компьютере (включи автоматическую настройку), обнови Windows, временно отключи антивирус и VPN. Если не помогло, включи VPN на весь компьютер или раздай интернет с телефона."},
