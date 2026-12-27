@@ -227,7 +227,7 @@ type hint struct {
 var badLoginRe = regexp.MustCompile(`(?i)forget your password|incorrect.*password|invalid credentials|bad login`)
 
 var hints = []hint{
-	{regexp.MustCompile(`(?i)ssl connect error|SAP signer|schannel|certificate verify|handshake`), "Не получилось защищённо соединиться с Apple. Это не про пароль. Проверь дату и время на компьютере (включи автоматическую настройку), обнови Windows, временно отключи антивирус и VPN. Если не помогло, включи VPN на весь компьютер или раздай интернет с телефона."},
+	{regexp.MustCompile(`(?i)ssl connect error|SAP signer|schannel|certificate verify|handshake|ssl peer certificate|remote key was not ok`), "Не получилось защищённо соединиться с Apple. Это не про пароль. Проверь дату и время на компьютере (включи автоматическую настройку), обнови Windows, временно отключи антивирус и VPN. Если не помогло, включи VPN на весь компьютер или раздай интернет с телефона."},
 	{regexp.MustCompile(`(?i)invalid hostid|pairing dialog response pending|invalid configuration \(-2\)`), "iPhone не доверяет этому компьютеру. Разблокируй телефон и нажми «Доверять» (введи код-пароль). Если окна нет: «Настройки → Основные → Перенос или сброс → Сбросить → Сбросить геонастройки», потом переподключи кабель."},
 	{regexp.MustCompile(`(?i)MismatchedApplicationIdentifierEntitlement`), "На iPhone уже стоит это приложение, подписанное по-другому. Удали его с телефона (зажми значок → «Удалить приложение»; данные могут пропасть, сделай копию) и поставь заново."},
 	{regexp.MustCompile(`(?i)iTunesMetadata\.plist`), "Файл приложения повреждён или не подходит для установки. Скачай приложение заново через программу. Свои IPA-файлы таким способом не всегда ставятся."},
