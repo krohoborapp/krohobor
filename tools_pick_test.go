@@ -33,3 +33,32 @@ func TestFindToolPicksNewestAndPrunes(t *testing.T) {
 		t.Fatal("неверное сравнение версий")
 	}
 }
+
+// На Linux: если самый новый модуль входа не запускается (старая glibc), берём более ранний, а не «неизвестную ошибку».
+func TestFindToolFallsBackWhenNewestDoesNotStart(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("только Linux")
+	}
+	dir := t.TempDir()
+	write := func(name, body string) {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte("#!/bin/sh\n"+body+"\n"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("ipatool-cpp-1.3.8-linux-amd64", "echo 'x: libc.so.6: version GLIBC_2.43 not found' >&2; exit 1")
+	write("ipatool-cpp-1.3.6-linux-amd64", "echo 'Not logged in.'; exit 1")
+	if got := filepath.Base(findTool(dir, "ipatool")); got != "ipatool-cpp-1.3.6-linux-amd64" {
+		t.Fatalf("взят %s, а рабочий — 1.3.6", got)
+	}
+	// после очистки рабочий модуль остаётся, а неработающий новый убирается
+	pruneOldTools(dir, "ipatool")
+	left, _ := filepath.Glob(filepath.Join(dir, "ipatool*"))
+	if len(left) != 1 || filepath.Base(left[0]) != "ipatool-cpp-1.3.6-linux-amd64" {
+		t.Fatalf("после очистки осталось %v", left)
+	}
+	// если оба рабочие — берётся новый
+	write("ipatool-cpp-1.3.8-linux-amd64", "echo 'Not logged in.'")
+	if got := filepath.Base(findTool(dir, "ipatool")); got != "ipatool-cpp-1.3.8-linux-amd64" {
+		t.Fatalf("взят %s, а нужна 1.3.8", got)
+	}
+}

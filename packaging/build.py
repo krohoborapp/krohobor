@@ -5,7 +5,8 @@
 Собирает: «Дима Крохобор.app» (универсальная программа для Apple Silicon и Intel),
 папки и zip-архивы для Windows и Linux, скрипты «Собрать DMG.command» и «Проверить Intel-версию.command».
 """
-import os, shutil, stat, struct, subprocess, sys, zipfile
+import os
+import sys, shutil, stat, struct, subprocess, sys, zipfile
 
 VER, IPAD, OUT = sys.argv[1], sys.argv[2], sys.argv[3]
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -52,6 +53,26 @@ def copy_main(dst, arch_dirs):
         for f in os.listdir(os.path.join(dst, "MainApp", a)):
             p = os.path.join(dst, "MainApp", a, f)
             os.chmod(p, os.stat(p).st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
+
+
+def add_linux_fallback(dst):
+    """Запасной модуль входа для Linux: новый ipatool-cpp собран на самой свежей системе и не запускается на многих
+    обычных (нужна glibc 2.43 и процессор уровня v3). Рядом кладём более ранний 1.3.6: программа сама возьмёт тот,
+    который запускается. Берём из архива Linux-версии 1.4.41 (путь в DK_FALLBACK_LINUX_ZIP); без него просто пропускаем."""
+    z = os.environ.get("DK_FALLBACK_LINUX_ZIP", "")
+    if not z or not os.path.exists(z):
+        print("запасной модуль для Linux не добавлен (нет DK_FALLBACK_LINUX_ZIP)")
+        return
+    with zipfile.ZipFile(z) as zf:
+        for n in zf.namelist():
+            if os.path.basename(n) == "ipatool-cpp-1.3.6-linux-amd64":
+                out = os.path.join(dst, "ipatool-cpp-1.3.6-linux-amd64")
+                with zf.open(n) as src, open(out, "wb") as f:
+                    shutil.copyfileobj(src, f)
+                os.chmod(out, 0o755)
+                print("запасной модуль для Linux добавлен:", out)
+                return
+    sys.exit("в архиве нет ipatool-cpp-1.3.6-linux-amd64")
 
 
 def licenses(dst):
@@ -220,6 +241,8 @@ for goos, arch_dir, exe in [("windows", "windows_amd64", SLUG + ".exe"), ("linux
     # новички видели два одинаковых файла и не понимали, какой запускать. Программа по-прежнему прячет старый файл,
     # если он остался от прошлых версий (hide_windows.go).
     copy_main(d, [arch_dir])
+    if goos == "linux":
+        add_linux_fallback(os.path.join(d, "MainApp", arch_dir))
     copy_files(os.path.join(d, "Files"))
     licenses(d)
     zipdir(d, os.path.join(OUT, f"{SLUG}-{VER}-{goos}.zip"), f"{SLUG}-{VER}-{goos}")

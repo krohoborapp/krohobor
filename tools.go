@@ -76,7 +76,7 @@ func findTool(dir, prefix string) string {
 	if err != nil {
 		return ""
 	}
-	best := ""
+	var found []string
 	for _, e := range entries {
 		if e.IsDir() {
 			continue
@@ -91,15 +91,39 @@ func findTool(dir, prefix string) string {
 		if regexpOld.MatchString(name) { // отодвинутые при обновлении файлы (*.old) не берём
 			continue
 		}
-		// после обновления внутри программы в папке могут лежать две версии (ipatool-cpp-1.3.7… и 1.3.8…): берём самую новую
-		if best == "" || fileVerLess(best, name) {
-			best = name
-		}
+		found = append(found, name)
 	}
-	if best == "" {
+	if len(found) == 0 {
 		return ""
 	}
-	return filepath.Join(dir, best)
+	// после обновления внутри программы в папке могут лежать две версии (ipatool-cpp-1.3.7… и 1.3.8…): сначала самая новая
+	sort.Slice(found, func(i, j int) bool { return fileVerLess(found[j], found[i]) })
+	// На Linux новый модуль входа может не запуститься (старая glibc, старый процессор). Тогда берём более раннюю версию, если она рядом.
+	if runtime.GOOS == "linux" && prefix == "ipatool" && len(found) > 1 {
+		for _, n := range found {
+			if toolStarts(filepath.Join(dir, n)) {
+				return filepath.Join(dir, n)
+			}
+		}
+	}
+	return filepath.Join(dir, found[0])
+}
+
+// toolStartsRe — признаки того, что системе не хватает библиотек или возможностей процессора для запуска файла.
+var toolStartsRe = regexp.MustCompile(`GLIBC_|GLIBCXX_|ISA level|cannot execute|error while loading shared libraries`)
+
+// toolStarts проверяет, что утилита вообще запускается («auth info» ничего не качает и не требует сети).
+func toolStarts(path string) bool {
+	_ = os.Chmod(path, 0o755)
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	out, err := exec.CommandContext(ctx, path, "auth", "info").CombinedOutput()
+	if err != nil {
+		if _, isExit := err.(*exec.ExitError); !isExit {
+			return false // не смогли даже запустить
+		}
+	}
+	return !toolStartsRe.Match(out)
 }
 
 // pruneOldTools удаляет старые версии утилиты (ipatool-cpp-1.3.7…), если рядом лежит более новая.

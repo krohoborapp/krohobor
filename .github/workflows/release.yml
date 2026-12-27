@@ -23,7 +23,13 @@ jobs:
         run: |
           curl -fsSL https://github.com/kda2495/IPA_Downloader/archive/refs/heads/main.zip -o ipad.zip
           unzip -q ipad.zip -d /tmp
+      - name: Запасной модуль входа для Linux (из версии 1.4.41)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release download v1.4.41 -R "${{ github.repository }}" -p "*-linux.zip" -O /tmp/fallback-linux.zip
       - name: Сборка
+        env:
+          DK_FALLBACK_LINUX_ZIP: /tmp/fallback-linux.zip
         run: |
           sudo apt-get install -y llvm >/dev/null
           python3 packaging/build.py "${{ steps.v.outputs.ver }}" /tmp/IPA_Downloader-main dist
