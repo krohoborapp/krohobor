@@ -126,6 +126,35 @@ func toolStarts(path string) bool {
 	return !toolStartsRe.Match(out)
 }
 
+// fallbackToolMark — запасной (более ранний) модуль входа, который кладётся рядом в архивах Windows и Linux и не удаляется при обновлении.
+const fallbackToolMark = "-1.3.6-"
+
+// altIpatool — другая версия ipatool рядом с текущей (самая новая из оставшихся) или пустая строка. Нужна, когда новая версия
+// не может защищённо соединиться с Apple: тогда пробуем войти запасной.
+func (t *Tools) altIpatool() string {
+	entries, err := os.ReadDir(t.BinDir)
+	if err != nil {
+		return ""
+	}
+	best := ""
+	for _, e := range entries {
+		n := e.Name()
+		if e.IsDir() || !strings.HasPrefix(n, "ipatool") || regexpOld.MatchString(n) || filepath.Join(t.BinDir, n) == t.Ipatool {
+			continue
+		}
+		if runtime.GOOS == "windows" && !strings.HasSuffix(strings.ToLower(n), ".exe") {
+			continue
+		}
+		if best == "" || fileVerLess(best, n) {
+			best = n
+		}
+	}
+	if best == "" {
+		return ""
+	}
+	return filepath.Join(t.BinDir, best)
+}
+
 // pruneOldTools удаляет старые версии утилиты (ipatool-cpp-1.3.7…), если рядом лежит более новая.
 func pruneOldTools(dir, prefix string) {
 	keep := findTool(dir, prefix)
@@ -140,6 +169,9 @@ func pruneOldTools(dir, prefix string) {
 		}
 		if runtime.GOOS == "windows" && !strings.HasSuffix(strings.ToLower(n), ".exe") {
 			continue
+		}
+		if prefix == "ipatool" && strings.Contains(n, fallbackToolMark) {
+			continue // запасной модуль оставляем
 		}
 		_ = os.Remove(filepath.Join(dir, n))
 	}

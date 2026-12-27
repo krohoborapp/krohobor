@@ -425,12 +425,30 @@ func (s *Server) runLogin(parent context.Context, email, password, code string) 
 	if parent.Err() != nil && !res.OK && !res.NeedCode {
 		return LoginResult{Error: "cancelled", Hint: "Вход отменён."}
 	}
+	// Новый модуль входа иногда не проходит проверку сертификата Apple («SSL peer certificate»), а более ранний проходит.
+	if !res.OK && !res.NeedCode && sslFailRe.MatchString(res.Error) {
+		if alt := s.tools.altIpatool(); alt != "" {
+			logf("вход: защищённое соединение не прошло, пробую запасной модуль %s", filepath.Base(alt))
+			cp := *s.tools
+			cp.Ipatool = alt
+			ctx2, cancel2 := context.WithTimeout(parent, 2*time.Minute)
+			res2 := cp.Login(ctx2, email, password, code)
+			cancel2()
+			if res2.OK || res2.NeedCode {
+				res = res2
+				s.tools.Ipatool = alt // дальше (код, загрузки) работаем запасным модулем
+			}
+		}
+	}
 	if res.Error != "" && res.Hint != "" {
 		logf("вход не удался: %s", res.Error)
 	} else if res.Error != "" {
 		res.Hint = friendlyOr(res.Error)
 		if code != "" && badLoginRe.MatchString(res.Error) {
 			res.Hint = "Apple не приняла код. Введи код, который пришёл последним, — сразу, пока он не устарел. Если код не приходил вовсе, скорее всего, неверный пароль: вернись и проверь его (глазик покажет, что введено)."
+		}
+		if res.Error == "неизвестная ошибка" && code == "" {
+			res.Hint = "Apple ответила без пояснений. Обычно так бывает, когда она временно ограничивает вход (например, после многих попыток подряд); пароль тут чаще всего ни при чём. Подожди 1–2 часа и не нажимай «Войти». Проверь, что с этим Apple ID получается войти на account.apple.com. Потом войди один раз и введи код сразу."
 		}
 		logf("вход не удался: %s", res.Error)
 	} else if res.OK {

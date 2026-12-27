@@ -224,6 +224,9 @@ type hint struct {
 	text string
 }
 
+// sslFailRe — ошибка проверки сертификата Apple при входе.
+var sslFailRe = regexp.MustCompile(`(?i)ssl peer certificate|remote key was not ok|ssl connect error`)
+
 var badLoginRe = regexp.MustCompile(`(?i)forget your password|incorrect.*password|invalid credentials|bad login|something went wrong`)
 
 var hints = []hint{

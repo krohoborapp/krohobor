@@ -62,3 +62,37 @@ func TestFindToolFallsBackWhenNewestDoesNotStart(t *testing.T) {
 		t.Fatalf("взят %s, а нужна 1.3.8", got)
 	}
 }
+
+// Запасной модуль 1.3.6 не удаляется при очистке и находится как «другая версия» для повторного входа.
+func TestFallbackToolKeptAndFound(t *testing.T) {
+	dir := t.TempDir()
+	ext := ""
+	if runtime.GOOS == "windows" {
+		ext = ".exe"
+	}
+	for _, n := range []string{"ipatool-cpp-1.3.6-x" + ext, "ipatool-cpp-1.3.7-x" + ext, "ipatool-cpp-1.3.8-x" + ext} {
+		if err := os.WriteFile(filepath.Join(dir, n), []byte("x"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	tl := &Tools{BinDir: dir, Ipatool: findTool(dir, "ipatool")}
+	pruneOldTools(dir, "ipatool")
+	left, _ := filepath.Glob(filepath.Join(dir, "ipatool*"))
+	if len(left) != 2 { // 1.3.8 и запасной 1.3.6; 1.3.7 убирается
+		t.Fatalf("после очистки осталось %v", left)
+	}
+	if got := filepath.Base(tl.altIpatool()); got != "ipatool-cpp-1.3.6-x"+ext {
+		t.Fatalf("запасной модуль: %q", got)
+	}
+}
+
+func TestSSLFailRe(t *testing.T) {
+	for _, s := range []string{"Login error: HTTP request failed: SSL peer certificate or SSH remote key was not OK", "curl: SSL connect error"} {
+		if !sslFailRe.MatchString(s) {
+			t.Errorf("не узнана: %q", s)
+		}
+	}
+	if sslFailRe.MatchString("Did you forget your password?") {
+		t.Error("пароль не SSL")
+	}
+}
